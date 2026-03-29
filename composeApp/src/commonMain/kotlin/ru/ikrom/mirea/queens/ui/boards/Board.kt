@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.ikrom.mirea.queens.domain.AgentColor
 import ru.ikrom.mirea.queens.ui.states.BoardState
 
 @Composable
@@ -46,6 +47,7 @@ fun Board(boardState: BoardState) {
                             isDarkSquare = isDarkSquare,
                             hasQueen = hasQueen,
                             agentNumber = queenOnCell?.agentNumber,
+                            queenColor = queenOnCell?.color,
                             showTopCoordinate = showTopCoordinate,
                             showLeftCoordinate = showLeftCoordinate,
                             topCoordinate = topCoordinate,
@@ -69,6 +71,7 @@ fun Square(
     isDarkSquare: Boolean,
     hasQueen: Boolean = false,
     agentNumber: Int? = null,
+    queenColor: AgentColor? = null,
     showTopCoordinate: Boolean = false,
     showLeftCoordinate: Boolean = false,
     topCoordinate: String = "",
@@ -81,24 +84,33 @@ fun Square(
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val defaultColor = if (isDarkSquare) darkSquareColor else lightSquareColor
-            val color = if (isPlaced) Color.Green
-            else if (isAttacking) Color.Red
-            else if (isCurrent) Color.Yellow
-            else defaultColor
+            val color = when {
+                isPlaced    -> Color.Green
+                isAttacking -> Color.Red
+                isCurrent   -> Color.Yellow
+                else        -> defaultColor
+            }
             drawRect(color = color)
         }
 
         if (hasQueen) {
+            // Цвет иконки ферзя отражает цвет агента
+            val iconColor = when (queenColor) {
+                AgentColor.RED   -> Color(0xFFCC0000)
+                AgentColor.GREEN -> Color(0xFF006600)
+                AgentColor.BLUE  -> Color(0xFF0000CC)
+                null             -> Color.Black
+            }
             Text(
                 text = "♛",
-                color = Color.Black,
+                color = iconColor,
                 fontSize = 46.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
 
-        // Номер агента — в правом верхнем углу поверх иконки ферзя
+        // Номер агента — в правом верхнем углу
         if (hasQueen && agentNumber != null) {
             Text(
                 text = agentNumber.toString(),
@@ -135,6 +147,5 @@ fun Square(
     }
 }
 
-// Константы для цветов
 private val darkSquareColor = Color(0xFFB58863)
 private val lightSquareColor = Color(0xFFF0D9B5)

@@ -25,6 +25,7 @@ fun SolutionItem(
     index: Int,
     solution: List<Agent>,
     boardSize: Int,
+    totalCost: Int,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -33,25 +34,30 @@ fun SolutionItem(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(8.dp)
             .background(
                 if (isSelected) Color.LightGray
                 else MaterialTheme.colorScheme.surface
             )
-            .padding(12.dp)
+            .padding(8.dp)
     ) {
         Text(
             text = "Вариант ${index + 1}",
-            fontSize = 16.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Стоимость: $totalCost",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         MiniBoard(
             queens = solution,
             boardSize = boardSize,
             modifier = Modifier
-                .size(80.dp)
+                .size(72.dp)
                 .align(Alignment.CenterHorizontally)
         )
     }

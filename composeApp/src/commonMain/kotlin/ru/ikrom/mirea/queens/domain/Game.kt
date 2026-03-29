@@ -6,76 +6,70 @@ class Game {
     /**
      * Запускает алгоритм расстановки ферзей.
      *
-     * Ферзи создаются **заранее** (все на строке 0, prevQueen = null) и передаются
-     * сюда готовыми. Во время бэктрекинга мы только меняем [Agent.row] и
-     * [Agent.prevQueen] у каждого ферзя — новые объекты не создаются.
-     * Столбцы ([Agent.col]) остаются фиксированными на протяжении всей игры.
+     * Ферзи создаются заранее (row=0, prevQueen=null) и передаются сюда.
+     * Во время бэктрекинга меняем только [Agent.row] и [Agent.prevQueen].
      *
-     * Перед тем как перебирать строки для ферзя с индексом [currentIndex],
-     * устанавливаем его [Agent.prevQueen] = ферзь слева (индекс currentIndex-1),
-     * чтобы уже написанный метод [Agent.checkUnderAttack] сработал корректно.
+     * Ограничения (все внутри [Agent.checkUnderAttack]):
+     * 1. Совпадение столбцов — запрещено.
+     * 2. Диагонали — запрещено.
+     * 3. Два ферзя одного цвета на одной строке — запрещено.
      *
-     * Для анимации передаём **снимок** (immutable copies) текущих позиций,
-     * чтобы дальнейшие мутации не влияли на уже отправленный кадр.
+     * Стоимость решения = сумма rowCosts[agent.row] для всех агентов.
+     * Все найденные решения сохраняются; сортировка — на стороне UI.
      *
-     * @param agents список агентов, отсортированных по убыванию приоритета
-     *   (agents[0] — наивысший приоритет, col=0; agents[N-1] — col=N-1).
-     *   Все агенты созданы с row=0, prevQueen=null.
+     * @param agents список агентов (col=0..N-1, row=0, prevQueen=null).
+     * @param rowCosts стоимость каждой строки (индекс = номер строки 0..N-1).
      * @param onAgentsCreated вызывается один раз перед расстановкой.
-     * @param onSolutionFound вызывается при нахождении каждого решения.
+     * @param onSolutionFound вызывается при нахождении решения;
+     *   передаёт снимок позиций и суммарную стоимость.
      * @param onBoardUpdate вызывается при каждом изменении доски для анимации.
      */
     suspend fun start(
         agents: List<Agent>,
+        rowCosts: List<Int>,
         onAgentsCreated: suspend (List<Agent>) -> Unit = {},
-        onSolutionFound: (List<Agent>) -> Unit,
+        onSolutionFound: (List<Agent>, Int) -> Unit,
         onBoardUpdate: suspend (BoardState) -> Unit,
     ) {
         val boardSize = agents.size
         if (boardSize == 0) return
 
-        // Уведомляем UI о созданных агентах до начала расстановки
         onAgentsCreated(agents)
 
-        // Список ферзей, уже расставленных на доске (индексы 0..currentIndex-1)
         val placed = ArrayList<Agent>()
 
-        /**
-         * Создаёт неизменяемый снимок текущих позиций ферзей из [placed].
-         * Каждый элемент — новый объект с зафиксированными row/col,
-         * поэтому дальнейшие мутации оригинальных агентов не влияют на кадр.
-         */
+        /** Снимок текущих позиций — новые объекты с зафиксированными row/col/color. */
         fun snapshotPlaced(): List<Agent> = placed.map { agent ->
             QueenPriorityManager.createQueen(
                 agentNumber = agent.agentNumber,
                 row = agent.row,
                 col = agent.col,
-                prevQueen = null   // для отображения prevQueen не нужен
+                prevQueen = null,
+                color = agent.color
             )
         }
 
         suspend fun backtracking(currentIndex: Int) {
             if (currentIndex == boardSize) {
-                // Решение: снимок всех расставленных ферзей
-                onSolutionFound(snapshotPlaced())
+                val snap = snapshotPlaced()
+                val totalCost = snap.sumOf { rowCosts.getOrElse(it.row) { 0 } }
+                onSolutionFound(snap, totalCost)
                 return
             }
 
             val current = agents[currentIndex]
-
-            // Устанавливаем ссылку на предыдущего ферзя, чтобы checkUnderAttack() работал
+            // Устанавливаем prevQueen чтобы checkUnderAttack() обходил цепочку
             current.prevQueen = placed.lastOrNull()
 
-            // Перебираем строки для текущего ферзя (сверху вниз)
             for (row in boardSize - 1 downTo 0) {
-                current.row = row                          // двигаем ферзя по строкам
+                current.row = row
 
                 placed.add(current)
+
+                // Вся логика конфликтов (столбец, диагонали, цвет+строка) — внутри checkUnderAttack
                 val attackingQueen = current.checkUnderAttack()
 
-                // Снимок для отображения: неизменяемые копии текущих позиций
                 val snapshot = snapshotPlaced()
-                // currentQueen и attackingQueen — тоже снимки по позиции
                 val snapshotCurrent = snapshot.last()
                 val snapshotAttacker = if (attackingQueen != null) {
                     snapshot.firstOrNull { it.col == attackingQueen.col }
@@ -90,7 +84,6 @@ class Game {
                 placed.removeLast()
             }
 
-            // Откат: сбрасываем состояние ферзя
             current.row = 0
             current.prevQueen = null
         }

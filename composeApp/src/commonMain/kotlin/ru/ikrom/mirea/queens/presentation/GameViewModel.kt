@@ -10,14 +10,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.ikrom.mirea.queens.domain.Agent
+import ru.ikrom.mirea.queens.domain.AgentColor
 import ru.ikrom.mirea.queens.domain.Game
 import ru.ikrom.mirea.queens.domain.QueenPriorityManager
 import ru.ikrom.mirea.queens.ui.enums.AnimationSpeed
 import ru.ikrom.mirea.queens.ui.states.BoardState
 
 /**
- * ViewModel хранит всё состояние игры и управляет бизнес-логикой.
- * UI-слой только читает состояние и вызывает методы.
+ * Хранит состояние игры и управляет бизнес-логикой.
+ *
+ * Решение: Triple(снимок позиций, размер доски, суммарная стоимость).
+ * Сортировка решений — по стоимости, направление задаётся [sortAscending].
  */
 class GameViewModel : ViewModel() {
 
@@ -26,18 +29,22 @@ class GameViewModel : ViewModel() {
     // ── Состояние доски ──────────────────────────────────────────────────────
     var boardState by mutableStateOf(BoardState(emptyList(), null, null, DEFAULT_BOARD_SIZE))
 
-    // ── Найденные решения: пара (список агентов, размер доски) ───────────────
-    var solutions by mutableStateOf(listOf<Pair<List<Agent>, Int>>())
+    // ── Найденные решения: (агенты, размер доски, суммарная стоимость) ───────
+    var solutions by mutableStateOf(listOf<Triple<List<Agent>, Int, Int>>())
 
     // ── Выбранное решение для диалога ────────────────────────────────────────
-    var selectedSolution by mutableStateOf<Pair<List<Agent>, Int>?>(null)
-
+    var selectedSolution by mutableStateOf<Triple<List<Agent>, Int, Int>?>(null)
     var showSolutionDialog by mutableStateOf(false)
 
-    /**
-     * Агенты, созданные до начала игры (все на строке 0, столбцы фиксированы).
-     * Во время игры только меняется [Agent.row] и [Agent.prevQueen] — новые объекты не создаются.
-     */
+    // ── Сортировка решений ───────────────────────────────────────────────────
+    /** true = по возрастанию стоимости, false = по убыванию */
+    var sortAscending by mutableStateOf(true)
+
+    val sortedSolutions: List<Triple<List<Agent>, Int, Int>>
+        get() = if (sortAscending) solutions.sortedBy { it.third }
+                else solutions.sortedByDescending { it.third }
+
+    // ── Агенты, созданные до начала игры ─────────────────────────────────────
     var createdAgents by mutableStateOf(listOf<Agent>())
 
     // ── Управление воспроизведением ──────────────────────────────────────────
@@ -45,7 +52,6 @@ class GameViewModel : ViewModel() {
     val isPlaying: Boolean get() = _isPlaying.value
 
     var animationSpeedValue by mutableStateOf(AnimationSpeed.MEDIUM)
-
     var isGameStarted by mutableStateOf(false)
 
     // ────────────────────────────────────────────────────────────────────────
@@ -56,31 +62,32 @@ class GameViewModel : ViewModel() {
      * Запускает новую игру.
      *
      * @param boardSize размер доски (1–[MAX_BOARD_SIZE])
-     * @param agentsByPriority номера агентов в порядке убывания приоритета
-     *   (первый элемент → столбец 0). Если список пуст или не совпадает по
-     *   размеру, используются номера 1..N.
+     * @param agentColors цвет каждого агента (индекс i → агент №(i+1)).
+     *   Если список короче boardSize, остальные агенты получают RED.
+     * @param rowCosts стоимость каждой строки (индекс = номер строки 0..N-1).
+     *   Если список короче boardSize, остальные строки получают стоимость 0.
      */
-    fun startGame(boardSize: Int, agentsByPriority: List<Int>) {
+    fun startGame(
+        boardSize: Int,
+        agentColors: List<AgentColor>,
+        rowCosts: List<Int>,
+    ) {
         val size = boardSize.coerceIn(1, MAX_BOARD_SIZE)
 
-        // Формируем список номеров агентов по приоритету
-        val priorityList = if (agentsByPriority.size == size) {
-            agentsByPriority
-        } else {
-            (1..size).toList()
-        }
+        val normalizedAgentColors = List(size) { i -> agentColors.getOrElse(i) { AgentColor.RED } }
+        val normalizedRowCosts    = List(size) { i -> rowCosts.getOrElse(i) { 0 } }
 
-        // Создаём агентов ОДИН РАЗ: строка 0, столбец = индекс в priorityList, prevQueen = null
-        val agents = priorityList.mapIndexed { col, agentNumber ->
+        // Создаём агентов ОДИН РАЗ: агент №(i+1), col=i, row=0, prevQueen=null
+        val agents = List(size) { i ->
             QueenPriorityManager.createQueen(
-                agentNumber = agentNumber,
+                agentNumber = i + 1,
                 row = 0,
-                col = col,
-                prevQueen = null
+                col = i,
+                prevQueen = null,
+                color = normalizedAgentColors[i]
             )
         }
 
-        // Сброс состояния
         solutions = emptyList()
         selectedSolution = null
         showSolutionDialog = false
@@ -94,9 +101,10 @@ class GameViewModel : ViewModel() {
             withContext(Dispatchers.Default) {
                 game.start(
                     agents = agents,
-                    onAgentsCreated = { /* агенты уже отображены в начальном boardState */ },
-                    onSolutionFound = { queens ->
-                        solutions = solutions + listOf(Pair(queens, size))
+                    rowCosts = normalizedRowCosts,
+                    onAgentsCreated = { /* уже отображены в начальном boardState */ },
+                    onSolutionFound = { queens, totalCost ->
+                        solutions = solutions + listOf(Triple(queens, size, totalCost))
                     },
                     onBoardUpdate = { state ->
                         boardState = state
@@ -121,8 +129,13 @@ class GameViewModel : ViewModel() {
         animationSpeedValue = speed
     }
 
+    /** Переключает порядок сортировки решений */
+    fun toggleSortOrder() {
+        sortAscending = !sortAscending
+    }
+
     /** Открывает диалог с выбранным решением */
-    fun selectSolution(solution: Pair<List<Agent>, Int>) {
+    fun selectSolution(solution: Triple<List<Agent>, Int, Int>) {
         selectedSolution = solution
         showSolutionDialog = true
     }
