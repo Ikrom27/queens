@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import ru.ikrom.mirea.queens.domain.Queen
+import ru.ikrom.mirea.queens.domain.Agent
 
 @Composable
 fun MiniSquare(
@@ -38,7 +38,7 @@ fun MiniSquare(
 
 @Composable
 fun MiniBoard(
-    queens: List<Queen>,
+    queens: List<Agent>,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {

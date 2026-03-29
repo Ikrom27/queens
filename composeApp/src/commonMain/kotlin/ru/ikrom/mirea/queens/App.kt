@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import ru.ikrom.mirea.queens.domain.Agent
 import ru.ikrom.mirea.queens.domain.Game
-import ru.ikrom.mirea.queens.domain.Queen
 import ru.ikrom.mirea.queens.ui.Board
 import ru.ikrom.mirea.queens.ui.BoardState
 import ru.ikrom.mirea.queens.ui.MiniBoard
@@ -30,8 +30,8 @@ import ru.ikrom.mirea.queens.ui.MiniBoard
 fun App() {
     val game = remember { Game() }
     var boardState by remember { mutableStateOf(BoardState(emptyList(), null, null)) }
-    var solutions by remember { mutableStateOf(listOf<List<Queen>>()) }
-    var selectedSolution by remember { mutableStateOf<List<Queen>?>(null) }
+    var solutions by remember { mutableStateOf(listOf<List<Agent>>()) }
+    var selectedSolution by remember { mutableStateOf<List<Agent>?>(null) }
     var showDialog by remember { mutableStateOf(false) }
 
     // Состояния управления
@@ -244,7 +244,7 @@ fun SpeedChip(
 @Composable
 fun SolutionItem(
     index: Int,
-    solution: List<Queen>,
+    solution: List<Agent>,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier

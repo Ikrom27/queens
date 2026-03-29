@@ -1,19 +1,19 @@
 package ru.ikrom.mirea.queens.domain
 
 class Queen(
-    val row: Int,
-    val col: Int,
-    val prevQueen: Queen?
-) {
-    fun checkUnderAttack(): Queen? {
+    override val row: Int,
+    override val col: Int,
+    override val prevQueen: Agent?
+) : Agent {
+    override fun checkUnderAttack(): Agent? {
         if (prevQueen == null) return null
         return prevQueen.checkUnderAttack(row, col)
     }
 
-    private fun checkUnderAttack(nextRow: Int, nextCol: Int): Queen? {
+    override fun checkUnderAttack(nextRow: Int, nextCol: Int): Agent? {
         if (nextRow == row
             || nextCol == col
-            || row - col == nextRow - nextCol
+            || row - col == nextRow - nextCol // проверка по диагонали
             || row + col == nextRow + nextCol) {
             return this
         }
