@@ -15,7 +15,7 @@ class Game {
                 onSolutionFound(ArrayList(queens))
                 return
             }
-            for (row in 0 until boardSize) {
+            for (row in boardSize-1 downTo 0) {
                 val queen: Agent = Queen(row, currentCol, prevQueen)
                 queens.add(queen)
                 val attackingQueue = queen.checkUnderAttack()
