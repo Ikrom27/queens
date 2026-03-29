@@ -11,15 +11,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.ikrom.mirea.queens.domain.Agent
 import ru.ikrom.mirea.queens.domain.Game
+import ru.ikrom.mirea.queens.domain.QueenPriorityManager
 import ru.ikrom.mirea.queens.ui.enums.AnimationSpeed
 import ru.ikrom.mirea.queens.ui.states.BoardState
-import kotlin.collections.emptyList
 
 /**
  * ViewModel хранит всё состояние игры и управляет бизнес-логикой.
  * UI-слой только читает состояние и вызывает методы.
- *
- * Использует [viewModelScope] из lifecycle-viewmodel-compose (KMP-совместимый).
  */
 class GameViewModel : ViewModel() {
 
@@ -36,14 +34,13 @@ class GameViewModel : ViewModel() {
 
     var showSolutionDialog by mutableStateOf(false)
 
-    // ── Агенты в порядке расстановки (после onAgentsCreated) ────────────────
-    var createdAgents by mutableStateOf(listOf<Int>())
+    /**
+     * Агенты, созданные до начала игры (все на строке 0, столбцы фиксированы).
+     * Во время игры только меняется [Agent.row] и [Agent.prevQueen] — новые объекты не создаются.
+     */
+    var createdAgents by mutableStateOf(listOf<Agent>())
 
     // ── Управление воспроизведением ──────────────────────────────────────────
-    /**
-     * Используем MutableState напрямую, чтобы корутина видела актуальное значение
-     * через [_isPlaying].value без захвата snapshot.
-     */
     private val _isPlaying = mutableStateOf(false)
     val isPlaying: Boolean get() = _isPlaying.value
 
@@ -56,20 +53,39 @@ class GameViewModel : ViewModel() {
     // ────────────────────────────────────────────────────────────────────────
 
     /**
-     * Запускает новую игру с заданными параметрами.
+     * Запускает новую игру.
      *
      * @param boardSize размер доски (1–[MAX_BOARD_SIZE])
      * @param agentsByPriority номера агентов в порядке убывания приоритета
+     *   (первый элемент → столбец 0). Если список пуст или не совпадает по
+     *   размеру, используются номера 1..N.
      */
     fun startGame(boardSize: Int, agentsByPriority: List<Int>) {
         val size = boardSize.coerceIn(1, MAX_BOARD_SIZE)
 
-        // Сброс состояния перед новой игрой
+        // Формируем список номеров агентов по приоритету
+        val priorityList = if (agentsByPriority.size == size) {
+            agentsByPriority
+        } else {
+            (1..size).toList()
+        }
+
+        // Создаём агентов ОДИН РАЗ: строка 0, столбец = индекс в priorityList, prevQueen = null
+        val agents = priorityList.mapIndexed { col, agentNumber ->
+            QueenPriorityManager.createQueen(
+                agentNumber = agentNumber,
+                row = 0,
+                col = col,
+                prevQueen = null
+            )
+        }
+
+        // Сброс состояния
         solutions = emptyList()
         selectedSolution = null
         showSolutionDialog = false
-        createdAgents = emptyList()
-        boardState = BoardState(emptyList(), null, null, size)
+        createdAgents = agents
+        boardState = BoardState(agents, null, null, size)
         _isPlaying.value = false
         isGameStarted = true
 
@@ -77,17 +93,13 @@ class GameViewModel : ViewModel() {
             _isPlaying.value = true
             withContext(Dispatchers.Default) {
                 game.start(
-                    boardSize = size,
-                    agentsByPriority = agentsByPriority,
-                    onAgentsCreated = { agents ->
-                        createdAgents = agents
-                    },
+                    agents = agents,
+                    onAgentsCreated = { /* агенты уже отображены в начальном boardState */ },
                     onSolutionFound = { queens ->
                         solutions = solutions + listOf(Pair(queens, size))
                     },
                     onBoardUpdate = { state ->
                         boardState = state
-                        // Пауза: опрашиваем флаг пока не возобновится воспроизведение
                         while (!_isPlaying.value) {
                             delay(PAUSE_POLL_INTERVAL_MS)
                         }
@@ -119,10 +131,6 @@ class GameViewModel : ViewModel() {
     fun dismissSolutionDialog() {
         showSolutionDialog = false
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    // Константы
-    // ────────────────────────────────────────────────────────────────────────
 
     companion object {
         const val DEFAULT_BOARD_SIZE = 8

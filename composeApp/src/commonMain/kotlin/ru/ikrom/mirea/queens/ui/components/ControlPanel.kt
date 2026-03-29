@@ -141,7 +141,7 @@ fun ControlPanel(
             fontWeight = FontWeight.Bold
         )
 
-        // ── Порядок расстановки (после создания агентов) ──────────────────────
+        // ── Порядок расстановки (агенты созданы до начала игры) ──────────────
         if (viewModel.createdAgents.isNotEmpty()) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
@@ -149,19 +149,19 @@ fun ControlPanel(
                 style = MaterialTheme.typography.labelMedium
             )
             Spacer(modifier = Modifier.height(4.dp))
-            viewModel.createdAgents.forEachIndexed { colIndex, agentNum ->
+            viewModel.createdAgents.forEach { agent ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(vertical = 1.dp)
                 ) {
                     Text(
-                        text = "Столбец ${colIndex + 1}:",
+                        text = "Столбец ${agent.col + 1}:",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.width(72.dp)
                     )
                     Text(text = "♛", fontSize = 14.sp)
                     Text(
-                        text = " №$agentNum",
+                        text = " №${agent.agentNumber}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary

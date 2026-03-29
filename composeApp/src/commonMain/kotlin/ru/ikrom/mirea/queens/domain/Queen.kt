@@ -2,9 +2,9 @@ package ru.ikrom.mirea.queens.domain
 
 open class Queen(
     override val agentNumber: Int,
-    override val row: Int,
+    override var row: Int,
     override val col: Int,
-    override val prevQueen: Agent?
+    override var prevQueen: Agent?
 ) : Agent {
     override fun checkUnderAttack(): Agent? {
         if (prevQueen == null) return null
