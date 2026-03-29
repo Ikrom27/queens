@@ -1,4 +1,4 @@
-package ru.ikrom.mirea.queens.ui
+package ru.ikrom.mirea.queens.ui.boards
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -15,35 +15,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ru.ikrom.mirea.queens.ui.states.BoardState
 
 @Composable
 fun Board(boardState: BoardState) {
     val queens = boardState.queens
     val current = boardState.currentQueen
     val attackingQueen = boardState.attackingQueen
+    val boardSize = boardState.boardSize
+
     Box(modifier = Modifier.size(500.dp)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            for (rank in 8 downTo 1) {
+            for (rank in boardSize downTo 1) {
                 Row(modifier = Modifier.weight(1f)) {
-                    for (fileIndex in 0 until 8) {
-                        val file = fileIndex + 1 // преобразуем индекс в номер файла (1-8)
+                    for (fileIndex in 0 until boardSize) {
+                        val file = fileIndex + 1
                         val isDarkSquare = (rank + fileIndex) % 2 == 1
-                        val hasQueen = queens.any { it.row+1 == rank && it.col+1 == file }
+                        val queenOnCell = queens.firstOrNull { it.row + 1 == rank && it.col + 1 == file }
+                        val hasQueen = queenOnCell != null
 
-                        // Проверяем, является ли эта клетка текущей позицией
-                        val isCurrent = current?.let { it.row+1 == rank && it.col+1 == file } ?: false
+                        val isCurrent = current?.let { it.row + 1 == rank && it.col + 1 == file } ?: false
+                        val isAttacking = attackingQueen?.let { it.row + 1 == rank && it.col + 1 == file } ?: false
 
-                        // Проверяем, является ли эта клетка атакующей королевой
-                        val isAttacking = attackingQueen?.let { it.row+1 == rank && it.col+1 == file } ?: false
-
-                        val showTopCoordinate = rank == 8
+                        val showTopCoordinate = rank == boardSize
                         val showLeftCoordinate = fileIndex == 0
                         val topCoordinate = if (showTopCoordinate) file.toString() else ""
-                        val leftCoordinate = if (showLeftCoordinate) (8 - rank + 1).toString() else ""
+                        val leftCoordinate = if (showLeftCoordinate) (boardSize - rank + 1).toString() else ""
 
                         Square(
                             isDarkSquare = isDarkSquare,
                             hasQueen = hasQueen,
+                            agentNumber = queenOnCell?.agentNumber,
                             showTopCoordinate = showTopCoordinate,
                             showLeftCoordinate = showLeftCoordinate,
                             topCoordinate = topCoordinate,
@@ -66,6 +68,7 @@ fun Board(boardState: BoardState) {
 fun Square(
     isDarkSquare: Boolean,
     hasQueen: Boolean = false,
+    agentNumber: Int? = null,
     showTopCoordinate: Boolean = false,
     showLeftCoordinate: Boolean = false,
     topCoordinate: String = "",
@@ -95,6 +98,19 @@ fun Square(
             )
         }
 
+        // Номер агента — в правом верхнем углу поверх иконки ферзя
+        if (hasQueen && agentNumber != null) {
+            Text(
+                text = agentNumber.toString(),
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+            )
+        }
+
         if (showTopCoordinate && topCoordinate.isNotEmpty()) {
             Text(
                 text = topCoordinate,
@@ -119,7 +135,6 @@ fun Square(
     }
 }
 
-// Константы для цветов (добавьте в начало файла)
+// Константы для цветов
 private val darkSquareColor = Color(0xFFB58863)
 private val lightSquareColor = Color(0xFFF0D9B5)
-

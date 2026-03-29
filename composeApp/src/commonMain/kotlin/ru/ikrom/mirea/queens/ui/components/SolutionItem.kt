@@ -1,0 +1,58 @@
+package ru.ikrom.mirea.queens.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ru.ikrom.mirea.queens.domain.Agent
+import ru.ikrom.mirea.queens.ui.boards.MiniBoard
+
+@Composable
+fun SolutionItem(
+    index: Int,
+    solution: List<Agent>,
+    boardSize: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(8.dp)
+            .background(
+                if (isSelected) Color.LightGray
+                else MaterialTheme.colorScheme.surface
+            )
+            .padding(12.dp)
+    ) {
+        Text(
+            text = "Вариант ${index + 1}",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        MiniBoard(
+            queens = solution,
+            boardSize = boardSize,
+            modifier = Modifier
+                .size(80.dp)
+                .align(Alignment.CenterHorizontally)
+        )
+    }
+}

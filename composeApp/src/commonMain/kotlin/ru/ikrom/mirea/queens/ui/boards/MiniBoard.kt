@@ -1,4 +1,4 @@
-package ru.ikrom.mirea.queens.ui
+package ru.ikrom.mirea.queens.ui.boards
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,15 +39,16 @@ fun MiniSquare(
 @Composable
 fun MiniBoard(
     queens: List<Agent>,
+    boardSize: Int = 8,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize()) {
-            for (rank in 8 downTo 1) {
+            for (rank in boardSize downTo 1) {
                 Row(modifier = Modifier.weight(1f)) {
-                    for (fileIndex in 0 until 8) {
+                    for (fileIndex in 0 until boardSize) {
                         val isDarkSquare = (rank + fileIndex) % 2 == 1
-                        val hasQueen = queens.any { it.row+1 == rank && it.col+1 == fileIndex + 1 }
+                        val hasQueen = queens.any { it.row + 1 == rank && it.col + 1 == fileIndex + 1 }
 
                         MiniSquare(
                             isDarkSquare = isDarkSquare,
