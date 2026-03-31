@@ -18,7 +18,7 @@ import ru.ikrom.mirea.queens.ui.enums.AnimationSpeed
 
 /**
  * Левая панель управления игрой.
- * Содержит: ввод размера доски, цвета ферзей, стоимость строк,
+ * Содержит: ввод размера доски, цвета ферзей,
  * кнопки управления, выбор скорости, статистику.
  */
 @Composable
@@ -29,14 +29,6 @@ fun ControlPanel(
     var boardSizeInput by remember { mutableStateOf(GameViewModel.DEFAULT_BOARD_SIZE.toString()) }
     val inputSize = boardSizeInput.toIntOrNull()?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
         ?: GameViewModel.DEFAULT_BOARD_SIZE
-
-
-    // Стоимости строк: rowCosts[i] = стоимость строки i (0 = нижняя)
-    val rowCosts = remember(inputSize) {
-        mutableStateListOf<Int>().also { list ->
-            repeat(inputSize) { list.add(1) }
-        }
-    }
 
     LazyColumn(modifier = modifier) {
 
@@ -57,41 +49,6 @@ fun ControlPanel(
             Spacer(Modifier.height(12.dp))
         }
 
-
-        item { Spacer(Modifier.height(12.dp)) }
-
-        // ── Стоимость строк ───────────────────────────────────────────────────
-        item {
-            Text("Стоимость строк:", style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(4.dp))
-        }
-        itemsIndexed(rowCosts) { index, cost ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Строка ${index + 1}:",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.width(64.dp)
-                )
-                OutlinedTextField(
-                    value = cost.toString(),
-                    onValueChange = { input ->
-                        val v = input.toIntOrNull()
-                        if (v != null && v in 0..999) rowCosts[index] = v
-                        else if (input.isEmpty()) rowCosts[index] = 0
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    modifier = Modifier.width(72.dp)
-                )
-            }
-        }
-
         item {
             Spacer(Modifier.height(12.dp))
 
@@ -101,15 +58,13 @@ fun ControlPanel(
                     val size = boardSizeInput.toIntOrNull()?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
                         ?: GameViewModel.DEFAULT_BOARD_SIZE
                     viewModel.startGame(
-                        boardSize = size,
-                        rowCosts = rowCosts.toList(),
+                        boardSize = size
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("▶ Начать игру")
             }
-
             Spacer(Modifier.height(8.dp))
 
             // ── Кнопка паузы/продолжения ──────────────────────────────────────

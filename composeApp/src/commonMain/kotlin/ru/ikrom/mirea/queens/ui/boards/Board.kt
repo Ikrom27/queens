@@ -57,6 +57,7 @@ fun Board(
                             hasQueen = hasQueen,
                             agentNumber = queenOnCell?.agentNumber,
                             cellColor = boardState.getCellColor(row, col),
+                            cellCost = boardState.getCellCost(row, col),
                             showTopCoordinate = showTopCoordinate,
                             showLeftCoordinate = showLeftCoordinate,
                             topCoordinate = topCoordinate,
@@ -82,6 +83,7 @@ fun Square(
     hasQueen: Boolean = false,
     agentNumber: Int? = null,
     cellColor: AgentColor = AgentColor.RED,
+    cellCost: Int = 1,
     showTopCoordinate: Boolean = false,
     showLeftCoordinate: Boolean = false,
     topCoordinate: String = "",
@@ -168,6 +170,17 @@ fun Square(
                     .padding(start = 2.dp)
             )
         }
+
+        // Отображение стоимости в нижней части клетки по центру
+        Text(
+            text = cellCost.toString(),
+            color = if (isDarkSquare) lightSquareColor else darkSquareColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 2.dp)
+        )
     }
 }
 

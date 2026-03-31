@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,9 +27,17 @@ import ru.ikrom.mirea.queens.ui.states.BoardState
 class GameViewModel : ViewModel() {
 
     private val game = Game()
+    private var gameJob: Job? = null
 
     // ── Состояние доски ──────────────────────────────────────────────────────
-    var boardState by mutableStateOf(BoardState(emptyList(), emptyMap(), null, null, DEFAULT_BOARD_SIZE))
+    var boardState by mutableStateOf(BoardState(
+        queens = emptyList(),
+        queenStates = emptyMap(),
+        cellCosts = emptyMap(),
+        currentQueen = null,
+        attackingQueen = null,
+        boardSize = DEFAULT_BOARD_SIZE
+    ))
 
     // ── Управление цветами клеток ────────────────────────────────────────────
     var selectedCellForColor by mutableStateOf<Pair<Int, Int>?>(null)
@@ -69,7 +78,19 @@ class GameViewModel : ViewModel() {
      */
     fun setCellColor(color: AgentColor) {
         selectedCellForColor?.let { (row, col) ->
-            boardState = boardState.updateCellColor(row, col, color)
+            val currentCost = boardState.getCellCost(row, col)
+            boardState = boardState.updateCellState(row, col, color, currentCost)
+        }
+        showColorSelectionDialog = false
+        selectedCellForColor = null
+    }
+    
+    /**
+     * Устанавливает состояние клетки (цвет и стоимость)
+     */
+    fun setCellState(color: AgentColor, cost: Int) {
+        selectedCellForColor?.let { (row, col) ->
+            boardState = boardState.updateCellState(row, col, color, cost)
         }
         showColorSelectionDialog = false
         selectedCellForColor = null
@@ -84,7 +105,7 @@ class GameViewModel : ViewModel() {
     }
     
     /**
-     * Создает список QueenState на основе настроенных цветов клеток
+     * Создает список QueenState на основе настроенных цветов и стоимостей клеток
      */
     private fun createQueenStates(): List<QueenState> {
         val queenStates = mutableListOf<QueenState>()
@@ -93,7 +114,8 @@ class GameViewModel : ViewModel() {
         for (col in 0 until boardSize) {
             for (row in 0 until boardSize) {
                 val color = boardState.getCellColor(row, col)
-                queenStates.add(QueenState(row, col, color))
+                val cost = boardState.getCellCost(row, col)
+                queenStates.add(QueenState(row, col, color, cost))
             }
         }
         
@@ -113,16 +135,14 @@ class GameViewModel : ViewModel() {
      * Запускает новую игру.
      *
      * @param boardSize размер доски (1–[MAX_BOARD_SIZE])
-     * @param rowCosts стоимость каждой строки (индекс = номер строки 0..N-1).
-     *   Если список короче boardSize, остальные строки получают стоимость 0.
      */
     fun startGame(
         boardSize: Int,
-        rowCosts: List<Int>,
     ) {
+        // Отменяем предыдущую игру, если она запущена
+        gameJob?.cancel()
+        
         val size = boardSize.coerceIn(1, MAX_BOARD_SIZE)
-
-        val normalizedRowCosts = List(size) { i -> rowCosts.getOrElse(i) { 0 } }
 
         // Создаём агентов ОДИН РАЗ: агент №(i+1), col=i, row=0, prevQueen=null
         val agents = List(size) { i ->
@@ -137,20 +157,33 @@ class GameViewModel : ViewModel() {
         // Создаем список QueenState на основе настроенных цветов клеток
         val queenStates = createQueenStates()
 
+        // Сбрасываем состояние игры
         solutions = emptyList()
         selectedSolution = null
         showSolutionDialog = false
         createdAgents = agents
-        boardState = BoardState(agents, emptyMap(), null, null, size)
         _isPlaying.value = false
         isGameStarted = true
+        
+        // Сохраняем пользовательские настройки цветов и стоимостей клеток
+        val currentQueenStates = boardState.queenStates
+        val currentCellCosts = boardState.cellCosts
+        
+        // Сбрасываем состояние доски, сохраняя настройки цветов и стоимостей
+        boardState = BoardState(
+            queens = agents,
+            queenStates = currentQueenStates,
+            cellCosts = currentCellCosts,
+            currentQueen = null,
+            attackingQueen = null,
+            boardSize = size
+        )
 
-        viewModelScope.launch {
+        gameJob = viewModelScope.launch {
             _isPlaying.value = true
             withContext(Dispatchers.Default) {
                 game.start(
                     agents = agents,
-                    rowCosts = normalizedRowCosts,
                     queenStates = queenStates,
                     onAgentsCreated = { /* уже отображены в начальном boardState */ },
                     onSolutionFound = { queens, totalCost ->

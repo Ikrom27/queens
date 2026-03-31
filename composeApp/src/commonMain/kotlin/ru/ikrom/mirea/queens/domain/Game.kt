@@ -14,11 +14,11 @@ class Game {
      * 2. Диагонали — запрещено.
      * 3. Два ферзя одного цвета на одной строке — запрещено.
      *
-     * Стоимость решения = сумма rowCosts[agent.row] для всех агентов.
+     * Стоимость решения = сумма cellCosts[agent.row][agent.col] для всех агентов.
      * Все найденные решения сохраняются; сортировка — на стороне UI.
      *
      * @param agents список агентов (col=0..N-1, row=0, prevQueen=null).
-     * @param rowCosts стоимость каждой строки (индекс = номер строки 0..N-1).
+     * @param queenStates список состояний клеток с цветами и стоимостями.
      * @param onAgentsCreated вызывается один раз перед расстановкой.
      * @param onSolutionFound вызывается при нахождении решения;
      *   передаёт снимок позиций и суммарную стоимость.
@@ -26,7 +26,6 @@ class Game {
      */
     suspend fun start(
         agents: List<Agent>,
-        rowCosts: List<Int>,
         queenStates: List<QueenState>,
         onAgentsCreated: suspend (List<Agent>) -> Unit = {},
         onSolutionFound: (List<Agent>, Int) -> Unit,
@@ -39,8 +38,9 @@ class Game {
 
         val placed = ArrayList<Agent>()
         
-        // Создаем Map для быстрого доступа к цветам клеток
+        // Создаем Map для быстрого доступа к цветам и стоимостям клеток
         val queenStatesMap = queenStates.associate { Pair(it.row, it.col) to it.color }
+        val cellCostsMap = queenStates.associate { Pair(it.row, it.col) to it.cost }
 
         /** Снимок текущих позиций — новые объекты с зафиксированными row/col. */
         fun snapshotPlaced(): List<Agent> = placed.map { agent ->
@@ -55,7 +55,7 @@ class Game {
         suspend fun backtracking(currentIndex: Int) {
             if (currentIndex == boardSize) {
                 val snap = snapshotPlaced()
-                val totalCost = snap.sumOf { rowCosts.getOrElse(it.row) { 0 } }
+                val totalCost = snap.sumOf { cellCostsMap.getOrElse(Pair(it.row, it.col)) { 1 } }
                 onSolutionFound(snap, totalCost)
                 return
             }
@@ -64,8 +64,10 @@ class Game {
             // Устанавливаем prevQueen чтобы checkUnderAttack() обходил цепочку
             current.prevQueen = placed.lastOrNull()
 
-            for (row in boardSize - 1 downTo 0) {
-                current.row = row
+            // Итерируемся по состояниям (QueenState) для текущего столбца, сверху вниз
+            val availableStates = queenStates.filter { it.col == current.col }.sortedByDescending { it.row }
+            for (state in availableStates) {
+                current.row = state.row
 
                 placed.add(current)
 
@@ -78,7 +80,14 @@ class Game {
                     snapshot.firstOrNull { it.col == attackingQueen.col }
                 } else null
 
-                onBoardUpdate(BoardState(snapshot, queenStatesMap, snapshotCurrent, snapshotAttacker, boardSize))
+                onBoardUpdate(BoardState(
+                    queens = snapshot,
+                    queenStates = queenStatesMap,
+                    cellCosts = cellCostsMap,
+                    currentQueen = snapshotCurrent,
+                    attackingQueen = snapshotAttacker,
+                    boardSize = boardSize
+                ))
 
                 if (attackingQueen == null) {
                     backtracking(currentIndex + 1)

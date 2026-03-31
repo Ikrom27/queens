@@ -30,7 +30,7 @@ fun App() {
         ColorSelectionDialog(
             showDialog = viewModel.showColorSelectionDialog,
             onDismiss = { viewModel.dismissColorSelectionDialog() },
-            onColorSelected = { color -> viewModel.setCellColor(color) }
+            onStateSelected = { color, cost -> viewModel.setCellState(color, cost) }
         )
 
         Box(

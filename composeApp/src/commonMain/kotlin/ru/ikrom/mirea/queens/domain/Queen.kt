@@ -28,16 +28,39 @@ open class Queen(
     override fun checkUnderAttack(nextRow: Int, nextCol: Int, nextColor: AgentColor, queenStates: Map<Pair<Int, Int>, AgentColor>): Agent? {
         val currentColor = getCurrentColor(queenStates)
         
+        // Проверяем стандартные конфликты (столбцы, диагонали)
         if (nextCol == col
             || row - col == nextRow - nextCol   // главная диагональ
             || row + col == nextRow + nextCol   // побочная диагональ
-            || (row == nextRow && currentColor == nextColor)) { // цветовое ограничение
+            || row == nextRow) { // та же строка
             return this
         }
+        
+        // Проверяем цветовой конфликт: все ферзи должны быть одного цвета
+        // Получаем цвет первого ферзя (корня цепочки)
+        val firstQueenColor = getFirstQueenColor(queenStates)
+        
+        // Если следующий ферзь имеет другой цвет, чем первый ферзь - конфликт
+        if (firstQueenColor != nextColor) {
+            return this
+        }
+        
         if (prevQueen == null) {
             return null
         }
         return prevQueen!!.checkUnderAttack(nextRow, nextCol, nextColor, queenStates)
+    }
+    
+    /**
+     * Получает цвет первого ферзя в цепочке (корня).
+     * Все ферзи должны иметь тот же цвет, что и первый.
+     */
+    private fun getFirstQueenColor(queenStates: Map<Pair<Int, Int>, AgentColor>): AgentColor {
+        var current: Agent? = this
+        while (current?.prevQueen != null) {
+            current = current.prevQueen
+        }
+        return current?.getCurrentColor(queenStates) ?: AgentColor.RED
     }
 }
 

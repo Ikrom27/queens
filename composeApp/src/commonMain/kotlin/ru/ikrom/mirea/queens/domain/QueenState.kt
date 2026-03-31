@@ -7,7 +7,8 @@ package ru.ikrom.mirea.queens.domain
 data class QueenState(
     val row: Int,
     val col: Int,
-    val color: AgentColor = AgentColor.RED // по умолчанию красный
+    val color: AgentColor = AgentColor.RED, // по умолчанию красный
+    val cost: Int = 1 // стоимость клетки, по умолчанию 1
 ) {
     /**
      * Проверяет, конфликтует ли данное состояние с другим состоянием.
