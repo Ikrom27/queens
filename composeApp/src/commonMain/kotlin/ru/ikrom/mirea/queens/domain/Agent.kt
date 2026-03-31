@@ -5,13 +5,18 @@ interface Agent {
     var row: Int
     val col: Int
     var prevQueen: Agent?
-    val color: AgentColor
+
+    /**
+     * Получает цвет текущего состояния ферзя.
+     * Цвет определяется по позиции (row, col) из внешнего состояния.
+     */
+    fun getCurrentColor(queenStates: Map<Pair<Int, Int>, AgentColor>): AgentColor
 
     /**
      * Проверяет, конфликтует ли данный агент с текущим агентом.
      * Вызывается на текущем агенте; проверяет конфликт с prevQueen-цепочкой.
      */
-    fun checkUnderAttack(): Agent?
+    fun checkUnderAttack(queenStates: Map<Pair<Int, Int>, AgentColor>): Agent?
 
     /**
      * Проверяет, атакует ли данный ферзь позицию [nextRow]:[nextCol] с цветом [nextColor].
@@ -19,7 +24,7 @@ interface Agent {
      * Конфликт возникает если:
      * - совпадают столбцы (nextCol == col)
      * - совпадают диагонали
-     * - совпадают строка И цвет (nextRow == row && nextColor == color)
+     * - совпадают строка И цвет (nextRow == row && nextColor == nextColor)
      */
-    fun checkUnderAttack(nextRow: Int, nextCol: Int, nextColor: AgentColor): Agent?
+    fun checkUnderAttack(nextRow: Int, nextCol: Int, nextColor: AgentColor, queenStates: Map<Pair<Int, Int>, AgentColor>): Agent?
 }

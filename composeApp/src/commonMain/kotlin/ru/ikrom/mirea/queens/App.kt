@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import ru.ikrom.mirea.queens.presentation.GameViewModel
 import ru.ikrom.mirea.queens.ui.boards.Board
 import ru.ikrom.mirea.queens.ui.components.ControlPanel
+import ru.ikrom.mirea.queens.ui.components.ColorSelectionDialog
 import ru.ikrom.mirea.queens.ui.components.SolutionDialog
 import ru.ikrom.mirea.queens.ui.components.SolutionPanel
 
@@ -24,6 +25,13 @@ fun App() {
     MaterialTheme {
         // Диалог решения (отображается поверх основного контента)
         SolutionDialog(viewModel = viewModel)
+        
+        // Диалог выбора цвета (отображается поверх основного контента)
+        ColorSelectionDialog(
+            showDialog = viewModel.showColorSelectionDialog,
+            onDismiss = { viewModel.dismissColorSelectionDialog() },
+            onColorSelected = { color -> viewModel.setCellColor(color) }
+        )
 
         Box(
             modifier = Modifier
@@ -48,7 +56,10 @@ fun App() {
                         .fillMaxHeight(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Board(boardState = viewModel.boardState)
+                    Board(
+                        boardState = viewModel.boardState,
+                        onCellClick = { row, col -> viewModel.onCellClick(row, col) }
+                    )
                 }
 
                 SolutionPanel(

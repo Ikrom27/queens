@@ -47,7 +47,7 @@ fun SolutionDialog(viewModel: GameViewModel) {
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Board(BoardState(solution, null, null, boardSize))
+                Board(BoardState(solution, emptyMap(), null, null, boardSize))
             }
         },
         confirmButton = {

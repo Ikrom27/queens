@@ -30,12 +30,6 @@ fun ControlPanel(
     val inputSize = boardSizeInput.toIntOrNull()?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
         ?: GameViewModel.DEFAULT_BOARD_SIZE
 
-    // Цвета ферзей: agentColors[i] = цвет ферзя №(i+1)
-    val agentColors = remember(inputSize) {
-        mutableStateListOf<AgentColor>().also { list ->
-            repeat(inputSize) { list.add(AgentColor.RED) }
-        }
-    }
 
     // Стоимости строк: rowCosts[i] = стоимость строки i (0 = нижняя)
     val rowCosts = remember(inputSize) {
@@ -63,23 +57,6 @@ fun ControlPanel(
             Spacer(Modifier.height(12.dp))
         }
 
-        // ── Цвета ферзей ──────────────────────────────────────────────────────
-        item {
-            Text("Цвета ферзей:", style = MaterialTheme.typography.labelMedium)
-            Text(
-                text = "Два ферзя одного цвета не могут стоять на одной строке.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-        itemsIndexed(agentColors) { index, color ->
-            AgentColorRow(
-                agentNumber = index + 1,
-                selectedColor = color,
-                onColorChange = { agentColors[index] = it }
-            )
-        }
 
         item { Spacer(Modifier.height(12.dp)) }
 
@@ -125,7 +102,6 @@ fun ControlPanel(
                         ?: GameViewModel.DEFAULT_BOARD_SIZE
                     viewModel.startGame(
                         boardSize = size,
-                        agentColors = agentColors.toList(),
                         rowCosts = rowCosts.toList(),
                     )
                 },

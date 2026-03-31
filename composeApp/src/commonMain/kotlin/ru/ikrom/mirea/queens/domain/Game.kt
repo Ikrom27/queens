@@ -27,6 +27,7 @@ class Game {
     suspend fun start(
         agents: List<Agent>,
         rowCosts: List<Int>,
+        queenStates: List<QueenState>,
         onAgentsCreated: suspend (List<Agent>) -> Unit = {},
         onSolutionFound: (List<Agent>, Int) -> Unit,
         onBoardUpdate: suspend (BoardState) -> Unit,
@@ -37,15 +38,17 @@ class Game {
         onAgentsCreated(agents)
 
         val placed = ArrayList<Agent>()
+        
+        // Создаем Map для быстрого доступа к цветам клеток
+        val queenStatesMap = queenStates.associate { Pair(it.row, it.col) to it.color }
 
-        /** Снимок текущих позиций — новые объекты с зафиксированными row/col/color. */
+        /** Снимок текущих позиций — новые объекты с зафиксированными row/col. */
         fun snapshotPlaced(): List<Agent> = placed.map { agent ->
             QueenPriorityManager.createQueen(
                 agentNumber = agent.agentNumber,
                 row = agent.row,
                 col = agent.col,
-                prevQueen = null,
-                color = agent.color
+                prevQueen = null
             )
         }
 
@@ -67,7 +70,7 @@ class Game {
                 placed.add(current)
 
                 // Вся логика конфликтов (столбец, диагонали, цвет+строка) — внутри checkUnderAttack
-                val attackingQueen = current.checkUnderAttack()
+                val attackingQueen = current.checkUnderAttack(queenStatesMap)
 
                 val snapshot = snapshotPlaced()
                 val snapshotCurrent = snapshot.last()
@@ -75,7 +78,7 @@ class Game {
                     snapshot.firstOrNull { it.col == attackingQueen.col }
                 } else null
 
-                onBoardUpdate(BoardState(snapshot, snapshotCurrent, snapshotAttacker, boardSize))
+                onBoardUpdate(BoardState(snapshot, queenStatesMap, snapshotCurrent, snapshotAttacker, boardSize))
 
                 if (attackingQueen == null) {
                     backtracking(currentIndex + 1)
