@@ -296,11 +296,6 @@ class GameViewModel(
             val queenStatesMap = allStates.mapValues { it.value.first }
             val cellCostsMap = allStates.mapValues { it.value.second }
             
-            // Создаем список QueenState
-            val queenStates = allStates.map { (pos, pair) ->
-                QueenState(pos.first, pos.second, pair.first, pair.second)
-            }
-            
             // Обновляем состояние доски
             boardState = BoardState(
                 queens = emptyList(),
