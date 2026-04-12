@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import ru.ikrom.mirea.queens.domain.IRepository
+import ru.ikrom.mirea.queens.domain.RepositoryInMemory
 import ru.ikrom.mirea.queens.presentation.GameViewModel
 import ru.ikrom.mirea.queens.ui.boards.Board
 import ru.ikrom.mirea.queens.ui.components.ControlPanel
@@ -19,8 +21,8 @@ import ru.ikrom.mirea.queens.ui.components.SolutionPanel
 
 @Composable
 @Preview
-fun App() {
-    val viewModel = remember { GameViewModel() }
+fun App(repository: IRepository = RepositoryInMemory()) {
+    val viewModel = remember { GameViewModel(repository) }
 
     MaterialTheme {
         // Диалог решения (отображается поверх основного контента)

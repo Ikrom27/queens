@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.ikrom.mirea.queens.domain.AgentColor
 import ru.ikrom.mirea.queens.ui.states.BoardState
+import kotlin.math.max
 
 @Composable
 fun Board(
@@ -65,6 +66,7 @@ fun Board(
                             isAttacking = isAttacking,
                             isCurrent = isCurrent,
                             isPlaced = isCurrent && attackingQueen == null,
+                            boardSize = boardSize,
                             onClick = { onCellClick?.invoke(row, col) },
                             modifier = Modifier
                                 .weight(1f)
@@ -92,6 +94,7 @@ fun Square(
     isCurrent: Boolean = false,
     isPlaced: Boolean = false,
     onClick: (() -> Unit)? = null,
+    boardSize: Int,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -104,33 +107,20 @@ fun Square(
                 isPlaced    -> Color.Green
                 isAttacking -> Color.Red
                 isCurrent   -> Color.Yellow
-                else        -> defaultColor
+                else        -> cellColor.getShade(isDarkSquare)
             }
             drawRect(color = color)
         }
 
-        // Цветовой индикатор в левом верхнем углу
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(2.dp)
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(
-                    when (cellColor) {
-                        AgentColor.RED -> Color.Red
-                        AgentColor.GREEN -> Color.Green
-                        AgentColor.BLUE -> Color.Blue
-                    }
-                )
-        )
-
         if (hasQueen) {
             // Цвет иконки ферзя теперь всегда черный, так как цвет привязан к клетке
+            // Размер шрифта динамически рассчитывается на основе размера клетки
+            val cellSize = 500.dp / max(1, boardSize)
+            val queenSize = cellSize * 0.6f
             Text(
                 text = "♛",
                 color = Color.Black,
-                fontSize = 46.sp,
+                fontSize = (queenSize.value * 1.5).sp, // Пропорционально размеру клетки
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.Center)
             )

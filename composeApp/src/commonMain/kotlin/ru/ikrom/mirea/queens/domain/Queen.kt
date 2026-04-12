@@ -5,6 +5,7 @@ open class Queen(
     override var row: Int,
     override val col: Int,
     override var prevQueen: Agent?,
+    override val repository: IRepository,
 ) : Agent {
 
     override fun getCurrentColor(queenStates: Map<Pair<Int, Int>, AgentColor>): AgentColor {
@@ -62,26 +63,47 @@ open class Queen(
         }
         return current?.getCurrentColor(queenStates) ?: AgentColor.RED
     }
+
+    /**
+     * Получает цвет текущей позиции агента из репозитория.
+     */
+    override suspend fun fetchColorFromRepository(boardSize: Int): AgentColor {
+        return repository.getCellColor(row, col, boardSize)
+    }
+
+    /**
+     * Получает стоимость текущей позиции агента из репозитория.
+     */
+    override suspend fun fetchCostFromRepository(boardSize: Int): Int {
+        return repository.getCellCost(row, col, boardSize)
+    }
+
+    /**
+     * Сохраняет текущее состояние агента в репозиторий.
+     */
+    override suspend fun saveStateToRepository(color: AgentColor, cost: Int, boardSize: Int) {
+        repository.saveCellState(agentNumber, row, col, color, cost, boardSize)
+    }
 }
 
 // Отдельные классы ферзей с фиксированными номерами агентов
-class Queen1(row: Int, col: Int, prevQueen: Agent?) : Queen(1, row, col, prevQueen)
-class Queen2(row: Int, col: Int, prevQueen: Agent?) : Queen(2, row, col, prevQueen)
-class Queen3(row: Int, col: Int, prevQueen: Agent?) : Queen(3, row, col, prevQueen)
-class Queen4(row: Int, col: Int, prevQueen: Agent?) : Queen(4, row, col, prevQueen)
-class Queen5(row: Int, col: Int, prevQueen: Agent?) : Queen(5, row, col, prevQueen)
-class Queen6(row: Int, col: Int, prevQueen: Agent?) : Queen(6, row, col, prevQueen)
-class Queen7(row: Int, col: Int, prevQueen: Agent?) : Queen(7, row, col, prevQueen)
-class Queen8(row: Int, col: Int, prevQueen: Agent?) : Queen(8, row, col, prevQueen)
-class Queen9(row: Int, col: Int, prevQueen: Agent?) : Queen(9, row, col, prevQueen)
-class Queen10(row: Int, col: Int, prevQueen: Agent?) : Queen(10, row, col, prevQueen)
-class Queen11(row: Int, col: Int, prevQueen: Agent?) : Queen(11, row, col, prevQueen)
-class Queen12(row: Int, col: Int, prevQueen: Agent?) : Queen(12, row, col, prevQueen)
-class Queen13(row: Int, col: Int, prevQueen: Agent?) : Queen(13, row, col, prevQueen)
-class Queen14(row: Int, col: Int, prevQueen: Agent?) : Queen(14, row, col, prevQueen)
-class Queen15(row: Int, col: Int, prevQueen: Agent?) : Queen(15, row, col, prevQueen)
-class Queen16(row: Int, col: Int, prevQueen: Agent?) : Queen(16, row, col, prevQueen)
-class Queen17(row: Int, col: Int, prevQueen: Agent?) : Queen(17, row, col, prevQueen)
-class Queen18(row: Int, col: Int, prevQueen: Agent?) : Queen(18, row, col, prevQueen)
-class Queen19(row: Int, col: Int, prevQueen: Agent?) : Queen(19, row, col, prevQueen)
-class Queen20(row: Int, col: Int, prevQueen: Agent?) : Queen(20, row, col, prevQueen)
+class Queen1(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(1, row, col, prevQueen, repository)
+class Queen2(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(2, row, col, prevQueen, repository)
+class Queen3(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(3, row, col, prevQueen, repository)
+class Queen4(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(4, row, col, prevQueen, repository)
+class Queen5(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(5, row, col, prevQueen, repository)
+class Queen6(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(6, row, col, prevQueen, repository)
+class Queen7(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(7, row, col, prevQueen, repository)
+class Queen8(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(8, row, col, prevQueen, repository)
+class Queen9(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(9, row, col, prevQueen, repository)
+class Queen10(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(10, row, col, prevQueen, repository)
+class Queen11(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(11, row, col, prevQueen, repository)
+class Queen12(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(12, row, col, prevQueen, repository)
+class Queen13(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(13, row, col, prevQueen, repository)
+class Queen14(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(14, row, col, prevQueen, repository)
+class Queen15(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(15, row, col, prevQueen, repository)
+class Queen16(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(16, row, col, prevQueen, repository)
+class Queen17(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(17, row, col, prevQueen, repository)
+class Queen18(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(18, row, col, prevQueen, repository)
+class Queen19(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(19, row, col, prevQueen, repository)
+class Queen20(row: Int, col: Int, prevQueen: Agent?, repository: IRepository) : Queen(20, row, col, prevQueen, repository)

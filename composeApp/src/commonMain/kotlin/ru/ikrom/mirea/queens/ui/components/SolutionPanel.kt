@@ -55,8 +55,10 @@ fun SolutionPanel(
         LazyColumn(modifier = Modifier.weight(1f)) {
             itemsIndexed(viewModel.sortedSolutions) { index, triple ->
                 val (solution, boardSize, totalCost) = triple
+                // Find the original index in the unsorted solutions list
+                val originalIndex = viewModel.solutions.indexOf(triple)
                 SolutionItem(
-                    index = index,
+                    index = originalIndex,
                     solution = solution,
                     boardSize = boardSize,
                     totalCost = totalCost,

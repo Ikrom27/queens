@@ -48,7 +48,8 @@ class Game {
                 agentNumber = agent.agentNumber,
                 row = agent.row,
                 col = agent.col,
-                prevQueen = null
+                prevQueen = null,
+                repository = agent.repository
             )
         }
 

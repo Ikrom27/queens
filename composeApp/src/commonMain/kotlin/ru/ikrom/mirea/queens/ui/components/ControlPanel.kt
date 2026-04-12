@@ -3,6 +3,7 @@ package ru.ikrom.mirea.queens.ui.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,44 +53,94 @@ fun ControlPanel(
         item {
             Spacer(Modifier.height(12.dp))
 
-            // ── Кнопка запуска ────────────────────────────────────────────────
-            Button(
-                onClick = {
-                    val size = boardSizeInput.toIntOrNull()?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
-                        ?: GameViewModel.DEFAULT_BOARD_SIZE
-                    viewModel.startGame(
-                        boardSize = size
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("▶ Начать игру")
-            }
-            Spacer(Modifier.height(8.dp))
-
-            // ── Кнопка паузы/продолжения ──────────────────────────────────────
-            Button(
-                onClick = { viewModel.togglePlayPause() },
+            // ── Кнопки управления ──────────────────────────────────────────────
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = viewModel.isGameStarted
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(if (viewModel.isPlaying) "⏸ Пауза" else "▶ Продолжить")
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // ── Выбор скорости ────────────────────────────────────────────────
-            Text("Скорость:", style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                AnimationSpeed.entries.forEach { speed ->
-                    SpeedChip(
-                        speed = speed,
-                        isSelected = viewModel.animationSpeedValue == speed,
-                        onClick = { viewModel.setAnimationSpeed(speed) },
-                        modifier = Modifier.weight(1f)
+                // Кнопка рестарта (занимает все доступное пространство, с закругленными углами, без текста)
+                Button(
+                    onClick = {
+                        val size = boardSizeInput.toIntOrNull()?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
+                            ?: GameViewModel.DEFAULT_BOARD_SIZE
+                        viewModel.startGame(boardSize = size)
+                    },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "↻",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
+
+                // Кнопка паузы/продолжения (занимает все доступное пространство, с закругленными углами, без текста)
+                Button(
+                    onClick = { viewModel.togglePlayPause() },
+                    modifier = Modifier.weight(1f),
+                    enabled = viewModel.isGameStarted,
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (viewModel.isPlaying) "⏸" else "▶",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Кнопка скорости (занимает все доступное пространство, с закругленными углами, без текста)
+                Button(
+                    onClick = {
+                        // Циклическое переключение скорости
+                        val speeds = AnimationSpeed.entries
+                        val currentIndex = speeds.indexOf(viewModel.animationSpeedValue)
+                        val nextIndex = (currentIndex + 1) % speeds.size
+                        viewModel.setAnimationSpeed(speeds[nextIndex])
+                    },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = when (viewModel.animationSpeedValue) {
+                            AnimationSpeed.SLOW -> "🐢"
+                            AnimationSpeed.MEDIUM -> "🚶"
+                            AnimationSpeed.FAST -> "🐇"
+                        },
+                        fontSize = 24.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Отображение текущей скорости текстом
+            Text(
+                text = "Скорость: ${viewModel.animationSpeedValue.displayName}",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            // Кнопка сброса на дефолтные значения
+            Button(
+                onClick = {
+                    viewModel.reset()
+                    boardSizeInput = GameViewModel.DEFAULT_BOARD_SIZE.toString()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(8.dp),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "🔄 Сброс",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Spacer(Modifier.height(16.dp))

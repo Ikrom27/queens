@@ -39,6 +39,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
+            implementation("org.postgresql:postgresql:42.7.3")
         }
     }
 }

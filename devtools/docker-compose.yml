@@ -1,0 +1,29 @@
+# Docker Compose configuration for Queens project database
+# Uses PostgreSQL database on a rare port to avoid conflicts
+
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: queens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: queens_db
+      POSTGRES_USER: queens_user
+      POSTGRES_PASSWORD: queens_password
+    ports:
+      # Using port 15432 (rare port) to avoid conflicts with other projects
+      - "15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U queens_user -d queens_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local

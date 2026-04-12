@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.ikrom.mirea.queens.domain.Agent
+import ru.ikrom.mirea.queens.domain.AgentColor
 import ru.ikrom.mirea.queens.ui.boards.MiniBoard
 
 @Composable
@@ -30,6 +31,16 @@ fun SolutionItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Создаем карты цветов и стоимостей для миниатюры на основе решения
+    val queenStates = solution.associate { agent ->
+        Pair(agent.row, agent.col) to AgentColor.RED // По умолчанию красный, можно настроить
+    }
+    
+    // Создаем карту стоимостей на основе позиций ферзей
+    val cellCosts = solution.associate { agent ->
+        Pair(agent.row, agent.col) to 1 // По умолчанию стоимость 1, можно настроить
+    }
+    
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -55,6 +66,8 @@ fun SolutionItem(
         Spacer(modifier = Modifier.height(6.dp))
         MiniBoard(
             queens = solution,
+            queenStates = queenStates,
+            cellCosts = cellCosts,
             boardSize = boardSize,
             modifier = Modifier
                 .size(72.dp)
