@@ -5,14 +5,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import ru.ikrom.mirea.queens.data.RepositoryJvm
-import ru.ikrom.mirea.queens.data.DatabaseConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import ru.ikrom.mirea.queens.data.DatabaseConnection
+import ru.ikrom.mirea.queens.data.RepositoryJvm
 
 fun main() = application {
     val repository = RepositoryJvm()
-    
+
     Window(
         onCloseRequest = {
             kotlinx.coroutines.runBlocking {

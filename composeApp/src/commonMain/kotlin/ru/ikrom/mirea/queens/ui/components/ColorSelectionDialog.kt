@@ -41,16 +41,15 @@ fun ColorSelectionDialog(
     onStateSelected: (AgentColor, Int) -> Unit
 ) {
     if (!showDialog) return
-    
+
     var selectedColor by remember { mutableStateOf(AgentColor.RED) }
     var costInput by remember { mutableStateOf("50") }
-    
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { },
         text = {
             Column {
-                // Цветовые опции
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -74,8 +73,7 @@ fun ColorSelectionDialog(
                         onColorSelected = { selectedColor = it }
                     )
                 }
-                
-                // Поле ввода стоимости
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -116,10 +114,12 @@ fun ColorSelectionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { 
-                val cost = costInput.toIntOrNull() ?: 1
-                onStateSelected(selectedColor, cost)
-            }) {
+            TextButton(
+                onClick = {
+                    val cost = costInput.toIntOrNull() ?: 1
+                    onStateSelected(selectedColor, cost)
+                }
+            ) {
                 Text("OK")
             }
         },

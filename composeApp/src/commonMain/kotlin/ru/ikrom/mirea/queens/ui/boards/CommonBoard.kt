@@ -112,16 +112,17 @@ fun CommonSquare(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable { onClick() } else Modifier
+        )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val defaultColor = if (isDarkSquare) darkSquareColor else lightSquareColor
             val color = when {
-                isPlaced    -> Color.Green
+                isPlaced -> Color.Green
                 isAttacking -> Color.Red
-                isCurrent   -> Color.Yellow
-                else        -> cellColor.getShade(isDarkSquare)
+                isCurrent -> Color.Yellow
+                else -> cellColor.getShade(isDarkSquare)
             }
             drawRect(color = color)
         }

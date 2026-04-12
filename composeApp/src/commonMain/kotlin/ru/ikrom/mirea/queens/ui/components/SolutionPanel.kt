@@ -18,17 +18,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.ikrom.mirea.queens.presentation.GameViewModel
 
-/**
- * Правая панель со списком найденных решений.
- * Поддерживает сортировку по стоимости (возр./убыв.).
- */
 @Composable
 fun SolutionPanel(
     viewModel: GameViewModel,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        // ── Заголовок + кнопка сортировки ────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -55,7 +50,6 @@ fun SolutionPanel(
         LazyColumn(modifier = Modifier.weight(1f)) {
             itemsIndexed(viewModel.sortedSolutions) { index, triple ->
                 val (solution, boardSize, totalCost) = triple
-                // Find the original index in the unsorted solutions list
                 val originalIndex = viewModel.solutions.indexOf(triple)
                 SolutionItem(
                     index = originalIndex,

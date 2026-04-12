@@ -1,7 +1,12 @@
 package ru.ikrom.mirea.queens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,11 +18,10 @@ import ru.ikrom.mirea.queens.domain.IRepository
 import ru.ikrom.mirea.queens.domain.RepositoryInMemory
 import ru.ikrom.mirea.queens.presentation.GameViewModel
 import ru.ikrom.mirea.queens.ui.boards.Board
-import ru.ikrom.mirea.queens.ui.components.ControlPanel
 import ru.ikrom.mirea.queens.ui.components.ColorSelectionDialog
+import ru.ikrom.mirea.queens.ui.components.ControlPanel
 import ru.ikrom.mirea.queens.ui.components.SolutionDialog
 import ru.ikrom.mirea.queens.ui.components.SolutionPanel
-
 
 @Composable
 @Preview

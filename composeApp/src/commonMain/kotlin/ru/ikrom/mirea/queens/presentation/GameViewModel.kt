@@ -20,12 +20,6 @@ import ru.ikrom.mirea.queens.domain.RepositoryInMemory
 import ru.ikrom.mirea.queens.ui.enums.AnimationSpeed
 import ru.ikrom.mirea.queens.ui.states.BoardState
 
-/**
- * Хранит состояние игры и управляет бизнес-логикой.
- *
- * Решение: Triple(снимок позиций, размер доски, суммарная стоимость).
- * Сортировка решений — по стоимости, направление задаётся [sortAscending].
- */
 class GameViewModel(
     private val repository: IRepository = RepositoryInMemory()
 ) : ViewModel() {
@@ -33,17 +27,17 @@ class GameViewModel(
     private val game = Game()
     private var gameJob: Job? = null
 
-    // ── Состояние доски ──────────────────────────────────────────────────────
-    var boardState by mutableStateOf(BoardState(
-        queens = emptyList(),
-        queenStates = emptyMap(),
-        cellCosts = emptyMap(),
-        currentQueen = null,
-        attackingQueen = null,
-        boardSize = DEFAULT_BOARD_SIZE
-    ))
+    var boardState by mutableStateOf(
+        BoardState(
+            queens = emptyList(),
+            queenStates = emptyMap(),
+            cellCosts = emptyMap(),
+            currentQueen = null,
+            attackingQueen = null,
+            boardSize = DEFAULT_BOARD_SIZE
+        )
+    )
 
-    // Инициализация при создании ViewModel
     init {
         viewModelScope.launch {
             val (queenStatesMap, cellCostsMap) = loadBoardStates(DEFAULT_BOARD_SIZE)
@@ -54,66 +48,33 @@ class GameViewModel(
         }
     }
 
-    // ── Управление цветами клеток ────────────────────────────────────────────
     var selectedCellForColor by mutableStateOf<Pair<Int, Int>?>(null)
     var showColorSelectionDialog by mutableStateOf(false)
 
-    // ── Найденные решения: (агенты, размер доски, суммарная стоимость) ───────
     var solutions by mutableStateOf(listOf<Triple<List<Agent>, Int, Int>>())
 
-    // ── Выбранное решение для диалога ────────────────────────────────────────
     var selectedSolution by mutableStateOf<Triple<List<Agent>, Int, Int>?>(null)
     var showSolutionDialog by mutableStateOf(false)
 
-    // ── Сортировка решений ───────────────────────────────────────────────────
-    /** true = по возрастанию стоимости, false = по убыванию */
     var sortAscending by mutableStateOf(true)
 
     val sortedSolutions: List<Triple<List<Agent>, Int, Int>>
-        get() = if (sortAscending) solutions.sortedBy { it.third }
-                else solutions.sortedByDescending { it.third }
+        get() = if (sortAscending) {
+            solutions.sortedBy { it.third }
+        } else {
+            solutions.sortedByDescending { it.third }
+        }
 
-    // ── Агенты, созданные до начала игры ─────────────────────────────────────
     var createdAgents by mutableStateOf(listOf<Agent>())
 
-    // ── Управление воспроизведением ──────────────────────────────────────────
-
-    // ── Методы для управления цветами клеток ─────────────────────────────────
-    
-    /**
-     * Обрабатывает клик на клетку для выбора цвета
-     */
     fun onCellClick(row: Int, col: Int) {
         selectedCellForColor = Pair(row, col)
         showColorSelectionDialog = true
     }
-    
-    /**
-     * Устанавливает цвет для выбранной клетки и сохраняет в репозиторий
-     */
-    fun setCellColor(color: AgentColor) {
-        selectedCellForColor?.let { (row, col) ->
-            val currentCost = boardState.getCellCost(row, col)
-            boardState = boardState.updateCellState(row, col, color, currentCost)
-            
-            // Сохраняем в репозиторий
-            viewModelScope.launch {
-                val agentNumber = row * boardState.boardSize + col + 1
-                repository.saveCellState(agentNumber, row, col, color, currentCost, boardState.boardSize)
-            }
-        }
-        showColorSelectionDialog = false
-        selectedCellForColor = null
-    }
-    
-    /**
-     * Устанавливает состояние клетки (цвет и стоимость) и сохраняет в репозиторий
-     */
+
     fun setCellState(color: AgentColor, cost: Int) {
         selectedCellForColor?.let { (row, col) ->
             boardState = boardState.updateCellState(row, col, color, cost)
-            
-            // Сохраняем в репозиторий
             viewModelScope.launch {
                 val agentNumber = row * boardState.boardSize + col + 1
                 repository.saveCellState(agentNumber, row, col, color, cost, boardState.boardSize)
@@ -122,56 +83,32 @@ class GameViewModel(
         showColorSelectionDialog = false
         selectedCellForColor = null
     }
-    
-    /**
-     * Закрывает диалог выбора цвета
-     */
+
     fun dismissColorSelectionDialog() {
         showColorSelectionDialog = false
         selectedCellForColor = null
     }
-    
-    /**
-     * Загружает состояния клеток из репозитория для заданного размера доски
-     */
-    private suspend fun loadBoardStates(boardSize: Int): Pair<Map<Pair<Int, Int>, AgentColor>, Map<Pair<Int, Int>, Int>> {
-        // Инициализируем состояния в репозитории, если их нет
+
+    private suspend fun loadBoardStates(
+        boardSize: Int
+    ): Pair<Map<Pair<Int, Int>, AgentColor>, Map<Pair<Int, Int>, Int>> {
         repository.initializeBoardStates(boardSize)
-        
-        // Загружаем все состояния
         val allStates = repository.getAllStates(boardSize)
-        
-        // Создаем карты цветов и стоимостей
         val queenStatesMap = allStates.mapValues { it.value.first }
         val cellCostsMap = allStates.mapValues { it.value.second }
-        
         return Pair(queenStatesMap, cellCostsMap)
     }
-    
+
     private val _isPlaying = mutableStateOf(false)
     val isPlaying: Boolean get() = _isPlaying.value
 
     var animationSpeedValue by mutableStateOf(AnimationSpeed.MEDIUM)
     var isGameStarted by mutableStateOf(false)
 
-    // ────────────────────────────────────────────────────────────────────────
-    // Публичные методы
-    // ────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Запускает новую игру.
-     *
-     * @param boardSize размер доски (1–[MAX_BOARD_SIZE])
-     */
-    fun startGame(
-        boardSize: Int,
-    ) {
-        // Отменяем предыдущую игру, если она запущена
+    fun startGame(boardSize: Int) {
         gameJob?.cancel()
-        
         val size = boardSize.coerceIn(1, MAX_BOARD_SIZE)
 
-        // Создаём агентов ОДИН РАЗ: агент №(i+1), col=i, row=0, prevQueen=null
         val agents = List(size) { i ->
             QueenPriorityManager.createQueen(
                 agentNumber = i + 1,
@@ -182,27 +119,22 @@ class GameViewModel(
             )
         }
 
-        // Сбрасываем состояние игры
         solutions = emptyList()
         selectedSolution = null
         showSolutionDialog = false
         createdAgents = agents
         _isPlaying.value = false
         isGameStarted = true
-        
-        // Загружаем состояния из репозитория для нового размера доски
+
         viewModelScope.launch {
             val (queenStatesMap, cellCostsMap) = loadBoardStates(size)
-            
-            // Обновляем состояние доски с загруженными данными
             boardState = boardState.copy(
                 queens = agents,
                 boardSize = size,
                 queenStates = queenStatesMap,
                 cellCosts = cellCostsMap
             )
-            
-            // Запускаем игру
+
             gameJob = viewModelScope.launch {
                 _isPlaying.value = true
                 withContext(Dispatchers.Default) {
@@ -212,7 +144,7 @@ class GameViewModel(
                     game.start(
                         agents = agents,
                         queenStates = queenStates,
-                        onAgentsCreated = { /* уже отображены в начальном boardState */ },
+                        onAgentsCreated = { },
                         onSolutionFound = { queens, totalCost ->
                             solutions = solutions + listOf(Triple(queens, size, totalCost))
                         },
@@ -230,45 +162,33 @@ class GameViewModel(
         }
     }
 
-    /** Переключает паузу / воспроизведение */
     fun togglePlayPause() {
         _isPlaying.value = !_isPlaying.value
     }
 
-    /** Устанавливает скорость анимации */
     fun setAnimationSpeed(speed: AnimationSpeed) {
         animationSpeedValue = speed
     }
 
-    /** Переключает порядок сортировки решений */
     fun toggleSortOrder() {
         sortAscending = !sortAscending
     }
 
-    /** Открывает диалог с выбранным решением */
     fun selectSolution(solution: Triple<List<Agent>, Int, Int>) {
         selectedSolution = solution
         showSolutionDialog = true
     }
 
-    /** Закрывает диалог решения */
     fun dismissSolutionDialog() {
         showSolutionDialog = false
     }
 
-    /** Сбрасывает все настройки и состояния на дефолтные значения */
     fun reset() {
         viewModelScope.launch {
-            // Останавливаем текущую игру
             gameJob?.cancel()
-            
-            // Сбрасываем размер доски на дефолтный
             val defaultBoardSize = DEFAULT_BOARD_SIZE
-            
-            // Сбрасываем состояния в репозитории
             repository.resetBoardStates(defaultBoardSize)
-            
-            // Сбрасываем состояние UI
+
             solutions = emptyList()
             selectedSolution = null
             showSolutionDialog = false
@@ -276,8 +196,7 @@ class GameViewModel(
             isGameStarted = false
             animationSpeedValue = AnimationSpeed.MEDIUM
             sortAscending = true
-            
-            // Создаем агентов для дефолтного размера доски
+
             val agents = List(defaultBoardSize) { i ->
                 QueenPriorityManager.createQueen(
                     agentNumber = i + 1,
@@ -288,15 +207,11 @@ class GameViewModel(
                 )
             }
             createdAgents = agents
-            
-            // Загружаем состояния из репозитория
+
             val allStates = repository.getAllStates(defaultBoardSize)
-            
-            // Создаем карты цветов и стоимостей
             val queenStatesMap = allStates.mapValues { it.value.first }
             val cellCostsMap = allStates.mapValues { it.value.second }
-            
-            // Обновляем состояние доски
+
             boardState = BoardState(
                 queens = emptyList(),
                 queenStates = queenStatesMap,

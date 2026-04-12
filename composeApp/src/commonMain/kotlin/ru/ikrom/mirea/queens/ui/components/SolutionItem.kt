@@ -38,8 +38,7 @@ fun SolutionItem(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .background(
-                if (isSelected) Color.LightGray
-                else MaterialTheme.colorScheme.surface
+                if (isSelected) Color.LightGray else MaterialTheme.colorScheme.surface
             )
             .padding(8.dp)
     ) {
