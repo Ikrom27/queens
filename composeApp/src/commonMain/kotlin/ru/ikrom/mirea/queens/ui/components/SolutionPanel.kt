@@ -63,6 +63,8 @@ fun SolutionPanel(
                     boardSize = boardSize,
                     totalCost = totalCost,
                     isSelected = viewModel.selectedSolution == triple,
+                    queenStates = viewModel.boardState.queenStates,
+                    cellCosts = viewModel.boardState.cellCosts,
                     onClick = { viewModel.selectSolution(triple) }
                 )
             }

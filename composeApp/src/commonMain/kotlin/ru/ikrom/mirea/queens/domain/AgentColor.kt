@@ -16,10 +16,10 @@ enum class AgentColor(val label: String, val lightShade: Color, val darkShade: C
      */
     RED(
         label = "Красный",
-        lightShade = Color(0xFFD2B48C), // Tan
-        darkShade = Color(0xFF8B4513)   // SaddleBrown
+        lightShade = Color(0xfff0d9b5), // Tan
+        darkShade = Color(0xFFA57A58)   // SaddleBrown
     ),
-    
+
     /**
      * Зеленый цвет - болотный для темных клеток и бледно-зеленый для светлых
      * Светлый: бледно-зеленый (#90EE90)
@@ -27,10 +27,10 @@ enum class AgentColor(val label: String, val lightShade: Color, val darkShade: C
      */
     GREEN(
         label = "Зелёный",
-        lightShade = Color(0xFF90EE90), // LightGreen
-        darkShade = Color(0xFF556B2F)   // DarkOliveGreen
+        lightShade = Color(0xFFB5F0BB), // LightGreen
+        darkShade = Color(0xFF5C8D4F)   // DarkOliveGreen
     ),
-    
+
     /**
      * Синий цвет - лазуритный для темных клеток и бледный для светлых
      * Светлый: бледно-голубой (#ADD8E6)
@@ -39,9 +39,9 @@ enum class AgentColor(val label: String, val lightShade: Color, val darkShade: C
     BLUE(
         label = "Синий",
         lightShade = Color(0xFFADD8E6), // LightBlue
-        darkShade = Color(0xFF4682B4)   // SteelBlue
+        darkShade = Color(0xFF396A92)   // SteelBlue
     );
-    
+
     /**
      * Возвращает оттенок в зависимости от типа клетки (светлая или темная)
      *

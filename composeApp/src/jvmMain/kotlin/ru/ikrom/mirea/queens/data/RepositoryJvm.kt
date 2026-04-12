@@ -6,39 +6,27 @@ import ru.ikrom.mirea.queens.domain.AgentColor
 import ru.ikrom.mirea.queens.domain.IRepository
 
 /**
- * JVM-специфичная реализация IRepository с использованием PostgreSQL.
+ * JVM-specific implementation of IRepository using PostgreSQL.
  */
 class RepositoryJvm : IRepository {
     
     override suspend fun getCellColor(row: Int, col: Int, boardSize: Int): AgentColor = withContext(Dispatchers.IO) {
         try {
             val connection = DatabaseConnection.getConnection()
-            val query = """
-                SELECT color FROM agent_states 
-                WHERE row_position = ? AND col_position = ? AND board_size = ?
-                LIMIT 1
-            """.trimIndent()
-            
-            connection.prepareStatement(query).use { statement ->
+            connection.prepareStatement(SqlQueries.GET_CELL_COLOR).use { statement ->
                 statement.setInt(1, row)
                 statement.setInt(2, col)
                 statement.setInt(3, boardSize)
                 
                 val resultSet = statement.executeQuery()
                 if (resultSet.next()) {
-                    val colorString = resultSet.getString("color")
-                    when (colorString.uppercase()) {
-                        "RED" -> AgentColor.RED
-                        "GREEN" -> AgentColor.GREEN
-                        "BLUE" -> AgentColor.BLUE
-                        else -> AgentColor.RED
-                    }
+                    parseAgentColor(resultSet.getString("color"))
                 } else {
                     AgentColor.RED
                 }
             }
         } catch (e: Exception) {
-            println("❌ Ошибка при получении цвета клетки ($row, $col): ${e.message}")
+            println("❌ Error getting cell color ($row, $col): ${e.message}")
             AgentColor.RED
         }
     }
@@ -46,13 +34,7 @@ class RepositoryJvm : IRepository {
     override suspend fun getCellCost(row: Int, col: Int, boardSize: Int): Int = withContext(Dispatchers.IO) {
         try {
             val connection = DatabaseConnection.getConnection()
-            val query = """
-                SELECT cost FROM agent_states 
-                WHERE row_position = ? AND col_position = ? AND board_size = ?
-                LIMIT 1
-            """.trimIndent()
-            
-            connection.prepareStatement(query).use { statement ->
+            connection.prepareStatement(SqlQueries.GET_CELL_COST).use { statement ->
                 statement.setInt(1, row)
                 statement.setInt(2, col)
                 statement.setInt(3, boardSize)
@@ -65,7 +47,7 @@ class RepositoryJvm : IRepository {
                 }
             }
         } catch (e: Exception) {
-            println("❌ Ошибка при получении стоимости клетки ($row, $col): ${e.message}")
+            println("❌ Error getting cell cost ($row, $col): ${e.message}")
             1
         }
     }
@@ -80,14 +62,7 @@ class RepositoryJvm : IRepository {
     ) = withContext(Dispatchers.IO) {
         try {
             val connection = DatabaseConnection.getConnection()
-            val query = """
-                INSERT INTO agent_states (agent_number, row_position, col_position, color, cost, board_size)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT (agent_number, row_position, col_position, board_size)
-                DO UPDATE SET color = EXCLUDED.color, cost = EXCLUDED.cost, updated_at = CURRENT_TIMESTAMP
-            """.trimIndent()
-            
-            connection.prepareStatement(query).use { statement ->
+            connection.prepareStatement(SqlQueries.SAVE_CELL_STATE).use { statement ->
                 statement.setInt(1, agentNumber)
                 statement.setInt(2, row)
                 statement.setInt(3, col)
@@ -96,119 +71,29 @@ class RepositoryJvm : IRepository {
                 statement.setInt(6, boardSize)
                 
                 statement.executeUpdate()
-                println("✅ Состояние клетки ($row, $col) сохранено: цвет=$color, стоимость=$cost")
             }
         } catch (e: Exception) {
-            println("❌ Ошибка при сохранении состояния клетки ($row, $col): ${e.message}")
+            println("❌ Error saving cell state ($row, $col): ${e.message}")
         }
+        Unit
     }
     
     override suspend fun initializeBoardStates(boardSize: Int) = withContext(Dispatchers.IO) {
         try {
             val connection = DatabaseConnection.getConnection()
             
-            // Проверяем, есть ли уже данные для этого размера доски
-            val checkQuery = "SELECT COUNT(*) FROM agent_states WHERE board_size = ?"
-            connection.prepareStatement(checkQuery).use { statement ->
+            // Check if states already exist
+            connection.prepareStatement(SqlQueries.CHECK_BOARD_STATES).use { statement ->
                 statement.setInt(1, boardSize)
                 val resultSet = statement.executeQuery()
                 if (resultSet.next() && resultSet.getInt(1) > 0) {
-                    println("ℹ️ Состояния для доски $boardSize уже инициализированы")
+                    println("ℹ️ Board states for size $boardSize already initialized")
                     return@withContext
                 }
             }
             
-            // Создаем состояния для всех клеток
-            val insertQuery = """
-                INSERT INTO agent_states (agent_number, row_position, col_position, color, cost, board_size)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """.trimIndent()
-            
-            connection.prepareStatement(insertQuery).use { statement ->
-                var agentNumber = 1
-                for (row in 0 until boardSize) {
-                    for (col in 0 until boardSize) {
-                        // По умолчанию все клетки красного цвета и стоимостью 1
-                        val color = AgentColor.RED
-                        val cost = 1
-                        
-                        statement.setInt(1, agentNumber)
-                        statement.setInt(2, row)
-                        statement.setInt(3, col)
-                        statement.setString(4, color.name)
-                        statement.setInt(5, cost)
-                        statement.setInt(6, boardSize)
-                        
-                        statement.addBatch()
-                        agentNumber++
-                    }
-                }
-                statement.executeBatch()
-                println("✅ Инициализированы состояния для доски $boardSize ($agentNumber клеток)")
-            }
-        } catch (e: Exception) {
-            println("❌ Ошибка при инициализации состояний доски: ${e.message}")
-        }
-    }
-    
-    override suspend fun getAllStates(boardSize: Int): Map<Pair<Int, Int>, Pair<AgentColor, Int>> = withContext(Dispatchers.IO) {
-        try {
-            val connection = DatabaseConnection.getConnection()
-            val query = """
-                SELECT row_position, col_position, color, cost 
-                FROM agent_states 
-                WHERE board_size = ?
-            """.trimIndent()
-            
-            connection.prepareStatement(query).use { statement ->
-                statement.setInt(1, boardSize)
-                
-                val resultSet = statement.executeQuery()
-                val result = mutableMapOf<Pair<Int, Int>, Pair<AgentColor, Int>>()
-                
-                while (resultSet.next()) {
-                    val row = resultSet.getInt("row_position")
-                    val col = resultSet.getInt("col_position")
-                    val colorString = resultSet.getString("color")
-                    val cost = resultSet.getInt("cost")
-                    
-                    val color = when (colorString.uppercase()) {
-                        "RED" -> AgentColor.RED
-                        "GREEN" -> AgentColor.GREEN
-                        "BLUE" -> AgentColor.BLUE
-                        else -> AgentColor.RED
-                    }
-                    
-                    result[Pair(row, col)] = Pair(color, cost)
-                }
-                
-                result
-            }
-        } catch (e: Exception) {
-            println("❌ Ошибка при получении всех состояний: ${e.message}")
-            emptyMap()
-        }
-    }
-    
-    override suspend fun resetBoardStates(boardSize: Int) = withContext(Dispatchers.IO) {
-        try {
-            val connection = DatabaseConnection.getConnection()
-            
-            // Удаляем все состояния для заданного размера доски
-            val deleteQuery = "DELETE FROM agent_states WHERE board_size = ?"
-            connection.prepareStatement(deleteQuery).use { statement ->
-                statement.setInt(1, boardSize)
-                val deletedRows = statement.executeUpdate()
-                println("🗑️ Удалено $deletedRows состояний для доски $boardSize")
-            }
-            
-            // Создаем новые состояния с дефолтными значениями (красный цвет, стоимость 1)
-            val insertQuery = """
-                INSERT INTO agent_states (agent_number, row_position, col_position, color, cost, board_size)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """.trimIndent()
-            
-            connection.prepareStatement(insertQuery).use { statement ->
+            // Create default states (red color, cost 1)
+            connection.prepareStatement(SqlQueries.SAVE_CELL_STATE).use { statement ->
                 var agentNumber = 1
                 for (row in 0 until boardSize) {
                     for (col in 0 until boardSize) {
@@ -224,10 +109,81 @@ class RepositoryJvm : IRepository {
                     }
                 }
                 statement.executeBatch()
-                println("✅ Сброшены состояния для доски $boardSize ($agentNumber клеток)")
+                println("✅ Initialized board states for size $boardSize ($agentNumber cells)")
             }
         } catch (e: Exception) {
-            println("❌ Ошибка при сбросе состояний доски: ${e.message}")
+            println("❌ Error initializing board states: ${e.message}")
+        }
+    }
+    
+    override suspend fun getAllStates(boardSize: Int): Map<Pair<Int, Int>, Pair<AgentColor, Int>> = withContext(Dispatchers.IO) {
+        try {
+            val connection = DatabaseConnection.getConnection()
+            connection.prepareStatement(SqlQueries.GET_ALL_STATES).use { statement ->
+                statement.setInt(1, boardSize)
+                
+                val resultSet = statement.executeQuery()
+                val result = mutableMapOf<Pair<Int, Int>, Pair<AgentColor, Int>>()
+                
+                while (resultSet.next()) {
+                    val row = resultSet.getInt("row_position")
+                    val col = resultSet.getInt("col_position")
+                    val colorString = resultSet.getString("color")
+                    val cost = resultSet.getInt("cost")
+                    
+                    val color = parseAgentColor(colorString)
+                    result[Pair(row, col)] = Pair(color, cost)
+                }
+                
+                result
+            }
+        } catch (e: Exception) {
+            println("❌ Error getting all states: ${e.message}")
+            emptyMap()
+        }
+    }
+    
+    override suspend fun resetBoardStates(boardSize: Int) = withContext(Dispatchers.IO) {
+        try {
+            val connection = DatabaseConnection.getConnection()
+            
+            // Delete existing states
+            connection.prepareStatement(SqlQueries.DELETE_BOARD_STATES).use { statement ->
+                statement.setInt(1, boardSize)
+                val deletedRows = statement.executeUpdate()
+                println("🗑️ Deleted $deletedRows states for board size $boardSize")
+            }
+            
+            // Create default states (red color, cost 1)
+            connection.prepareStatement(SqlQueries.SAVE_CELL_STATE).use { statement ->
+                var agentNumber = 1
+                for (row in 0 until boardSize) {
+                    for (col in 0 until boardSize) {
+                        statement.setInt(1, agentNumber)
+                        statement.setInt(2, row)
+                        statement.setInt(3, col)
+                        statement.setString(4, AgentColor.RED.name)
+                        statement.setInt(5, 1)
+                        statement.setInt(6, boardSize)
+                        
+                        statement.addBatch()
+                        agentNumber++
+                    }
+                }
+                statement.executeBatch()
+                println("✅ Reset board states for size $boardSize ($agentNumber cells)")
+            }
+        } catch (e: Exception) {
+            println("❌ Error resetting board states: ${e.message}")
+        }
+    }
+    
+    private fun parseAgentColor(colorString: String): AgentColor {
+        return when (colorString.uppercase()) {
+            "RED" -> AgentColor.RED
+            "GREEN" -> AgentColor.GREEN
+            "BLUE" -> AgentColor.BLUE
+            else -> AgentColor.RED
         }
     }
 }

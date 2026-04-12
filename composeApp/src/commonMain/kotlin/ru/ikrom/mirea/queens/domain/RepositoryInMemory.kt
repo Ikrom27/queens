@@ -1,8 +1,7 @@
 package ru.ikrom.mirea.queens.domain
 
 /**
- * In-memory реализация IRepository для использования по умолчанию.
- * Хранит состояния в памяти без персистентности.
+ * In-memory implementation of IRepository for testing and platforms without database support.
  */
 class RepositoryInMemory : IRepository {
     
@@ -28,11 +27,9 @@ class RepositoryInMemory : IRepository {
     }
     
     override suspend fun initializeBoardStates(boardSize: Int) {
-        // Инициализируем состояния, если они еще не созданы
         if (states.isEmpty()) {
             for (row in 0 until boardSize) {
                 for (col in 0 until boardSize) {
-                    // По умолчанию все клетки красного цвета и стоимостью 1
                     states[Pair(row, col)] = Pair(AgentColor.RED, 1)
                 }
             }
@@ -44,10 +41,9 @@ class RepositoryInMemory : IRepository {
     }
     
     override suspend fun resetBoardStates(boardSize: Int) {
-        // Удаляем все состояния для заданного размера доски
-        states.keys.removeIf { (row, col) -> row < boardSize && col < boardSize }
+        val keysToRemove = states.keys.filter { (row, col) -> row < boardSize && col < boardSize }
+        keysToRemove.forEach { states.remove(it) }
         
-        // Инициализируем заново с дефолтными значениями (красный цвет, стоимость 1)
         for (row in 0 until boardSize) {
             for (col in 0 until boardSize) {
                 states[Pair(row, col)] = Pair(AgentColor.RED, 1)

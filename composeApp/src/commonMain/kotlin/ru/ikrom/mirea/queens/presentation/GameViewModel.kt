@@ -46,7 +46,11 @@ class GameViewModel(
     // Инициализация при создании ViewModel
     init {
         viewModelScope.launch {
-            loadBoardStates(DEFAULT_BOARD_SIZE)
+            val (queenStatesMap, cellCostsMap) = loadBoardStates(DEFAULT_BOARD_SIZE)
+            boardState = boardState.copy(
+                queenStates = queenStatesMap,
+                cellCosts = cellCostsMap
+            )
         }
     }
 
@@ -130,7 +134,7 @@ class GameViewModel(
     /**
      * Загружает состояния клеток из репозитория для заданного размера доски
      */
-    private suspend fun loadBoardStates(boardSize: Int) {
+    private suspend fun loadBoardStates(boardSize: Int): Pair<Map<Pair<Int, Int>, AgentColor>, Map<Pair<Int, Int>, Int>> {
         // Инициализируем состояния в репозитории, если их нет
         repository.initializeBoardStates(boardSize)
         
@@ -141,12 +145,7 @@ class GameViewModel(
         val queenStatesMap = allStates.mapValues { it.value.first }
         val cellCostsMap = allStates.mapValues { it.value.second }
         
-        // Обновляем состояние доски
-        boardState = boardState.copy(
-            queenStates = queenStatesMap,
-            cellCosts = cellCostsMap,
-            boardSize = boardSize
-        )
+        return Pair(queenStatesMap, cellCostsMap)
     }
     
     private val _isPlaying = mutableStateOf(false)
@@ -191,37 +190,25 @@ class GameViewModel(
         _isPlaying.value = false
         isGameStarted = true
         
-        // Загружаем состояния из репозитория
+        // Загружаем состояния из репозитория для нового размера доски
         viewModelScope.launch {
-            // Инициализируем состояния в репозитории
-            repository.initializeBoardStates(size)
+            val (queenStatesMap, cellCostsMap) = loadBoardStates(size)
             
-            // Загружаем все состояния
-            val allStates = repository.getAllStates(size)
-            
-            // Создаем карты цветов и стоимостей
-            val queenStatesMap = allStates.mapValues { it.value.first }
-            val cellCostsMap = allStates.mapValues { it.value.second }
-            
-            // Создаем список QueenState
-            val queenStates = allStates.map { (pos, pair) ->
-                QueenState(pos.first, pos.second, pair.first, pair.second)
-            }
-            
-            // Сбрасываем состояние доски с загруженными данными
-            boardState = BoardState(
+            // Обновляем состояние доски с загруженными данными
+            boardState = boardState.copy(
                 queens = agents,
+                boardSize = size,
                 queenStates = queenStatesMap,
-                cellCosts = cellCostsMap,
-                currentQueen = null,
-                attackingQueen = null,
-                boardSize = size
+                cellCosts = cellCostsMap
             )
             
             // Запускаем игру
             gameJob = viewModelScope.launch {
                 _isPlaying.value = true
                 withContext(Dispatchers.Default) {
+                    val queenStates = boardState.queenStates.map { (pos, color) ->
+                        QueenState(pos.first, pos.second, color, boardState.cellCosts[pos] ?: 1)
+                    }
                     game.start(
                         agents = agents,
                         queenStates = queenStates,

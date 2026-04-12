@@ -24,17 +24,9 @@ import ru.ikrom.mirea.queens.ui.components.SolutionPanel
 fun App(repository: IRepository = RepositoryInMemory()) {
     val viewModel = remember { GameViewModel(repository) }
 
-    MaterialTheme {
-        // Диалог решения (отображается поверх основного контента)
-        SolutionDialog(viewModel = viewModel)
-        
-        // Диалог выбора цвета (отображается поверх основного контента)
-        ColorSelectionDialog(
-            showDialog = viewModel.showColorSelectionDialog,
-            onDismiss = { viewModel.dismissColorSelectionDialog() },
-            onStateSelected = { color, cost -> viewModel.setCellState(color, cost) }
-        )
+    SolutionDialog(viewModel = viewModel)
 
+    MaterialTheme {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -72,6 +64,12 @@ fun App(repository: IRepository = RepositoryInMemory()) {
                         .padding(start = 16.dp)
                 )
             }
+
+            ColorSelectionDialog(
+                showDialog = viewModel.showColorSelectionDialog,
+                onDismiss = { viewModel.dismissColorSelectionDialog() },
+                onStateSelected = { color, cost -> viewModel.setCellState(color, cost) }
+            )
         }
     }
 }

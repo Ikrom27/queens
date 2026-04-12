@@ -1,25 +1,16 @@
 package ru.ikrom.mirea.queens.ui.components
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import ru.ikrom.mirea.queens.presentation.GameViewModel
-import ru.ikrom.mirea.queens.ui.boards.Board
-import ru.ikrom.mirea.queens.ui.states.BoardState
+import ru.ikrom.mirea.queens.ui.boards.CommonBoard
 
-/**
- * Диалог с полной доской для выбранного решения.
- */
 @Composable
 fun SolutionDialog(viewModel: GameViewModel) {
     if (!viewModel.showSolutionDialog) return
@@ -41,21 +32,16 @@ fun SolutionDialog(viewModel: GameViewModel) {
             }
         },
         text = {
-            Box(
-                modifier = Modifier
-                    .size(400.dp)
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Board(BoardState(
-                    queens = solution,
-                    queenStates = emptyMap(),
-                    cellCosts = emptyMap(),
-                    currentQueen = null,
-                    attackingQueen = null,
-                    boardSize = boardSize
-                ))
-            }
+            CommonBoard(
+                queens = solution,
+                queenStates = viewModel.boardState.queenStates,
+                cellCosts = viewModel.boardState.cellCosts,
+                boardSize = boardSize,
+                boardSizeDp = 468f,
+                showCoordinates = true,
+                showAgentNumbers = true,
+                showCellCosts = true
+            )
         },
         confirmButton = {
             TextButton(onClick = { viewModel.dismissSolutionDialog() }) {

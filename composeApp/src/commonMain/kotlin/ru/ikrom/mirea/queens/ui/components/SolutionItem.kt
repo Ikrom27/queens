@@ -28,19 +28,11 @@ fun SolutionItem(
     boardSize: Int,
     totalCost: Int,
     isSelected: Boolean,
+    queenStates: Map<Pair<Int, Int>, AgentColor> = emptyMap(),
+    cellCosts: Map<Pair<Int, Int>, Int> = emptyMap(),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Создаем карты цветов и стоимостей для миниатюры на основе решения
-    val queenStates = solution.associate { agent ->
-        Pair(agent.row, agent.col) to AgentColor.RED // По умолчанию красный, можно настроить
-    }
-    
-    // Создаем карту стоимостей на основе позиций ферзей
-    val cellCosts = solution.associate { agent ->
-        Pair(agent.row, agent.col) to 1 // По умолчанию стоимость 1, можно настроить
-    }
-    
     Column(
         modifier = modifier
             .fillMaxWidth()
