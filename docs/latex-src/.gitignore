@@ -15,3 +15,13 @@
 *.aliases
 *.lvlps
 .cache/
+
+# LaTeX / minted (артефакты сборки, пересоздаются при компиляции)
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+_minted/
