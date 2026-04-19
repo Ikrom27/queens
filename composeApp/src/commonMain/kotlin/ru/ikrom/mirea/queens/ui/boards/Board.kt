@@ -6,6 +6,8 @@ import ru.ikrom.mirea.queens.ui.states.BoardState
 @Composable
 fun Board(
     boardState: BoardState,
+    pinnedRowsByColumn: Map<Int, Int> = emptyMap(),
+    columnPriorities: Map<Int, Int> = emptyMap(),
     onCellClick: ((row: Int, col: Int) -> Unit)? = null
 ) {
     CommonBoard(
@@ -19,6 +21,8 @@ fun Board(
         showCellCosts = true,
         currentQueen = boardState.currentQueen,
         attackingQueen = boardState.attackingQueen,
+        pinnedRowsByColumn = pinnedRowsByColumn,
+        columnPriorities = columnPriorities,
         onCellClick = onCellClick
     )
 }

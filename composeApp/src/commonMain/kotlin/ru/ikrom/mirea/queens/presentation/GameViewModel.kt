@@ -51,6 +51,15 @@ class GameViewModel(
     var selectedCellForColor by mutableStateOf<Pair<Int, Int>?>(null)
     var showColorSelectionDialog by mutableStateOf(false)
 
+    var pinnedRowsByColumn by mutableStateOf(mapOf<Int, Int>())
+        private set
+
+    var columnPriorities by mutableStateOf(mapOf<Int, Int>())
+        private set
+
+    fun priorityForColumn(col: Int): Int =
+        columnPriorities[col] ?: (col + 1)
+
     var solutions by mutableStateOf(listOf<Triple<List<Agent>, Int, Int>>())
 
     var selectedSolution by mutableStateOf<Triple<List<Agent>, Int, Int>?>(null)
@@ -72,8 +81,14 @@ class GameViewModel(
         showColorSelectionDialog = true
     }
 
-    fun setCellState(color: AgentColor, cost: Int) {
+    fun setCellState(color: AgentColor, cost: Int, priority: Int, pinQueenAtCell: Boolean) {
         selectedCellForColor?.let { (row, col) ->
+            columnPriorities = columnPriorities + (col to priority)
+            pinnedRowsByColumn = if (pinQueenAtCell) {
+                pinnedRowsByColumn + (col to row)
+            } else {
+                pinnedRowsByColumn - col
+            }
             boardState = boardState.updateCellState(row, col, color, cost)
             viewModelScope.launch {
                 val agentNumber = row * boardState.boardSize + col + 1
@@ -82,6 +97,14 @@ class GameViewModel(
         }
         showColorSelectionDialog = false
         selectedCellForColor = null
+    }
+
+    private fun interactionOrder(agents: List<Agent>): List<Agent> {
+        fun priority(agent: Agent) = priorityForColumn(agent.col)
+        val byPriority = compareBy<Agent>({ priority(it) }, { it.col })
+        val pinned = agents.filter { pinnedRowsByColumn.containsKey(it.col) }.sortedWith(byPriority)
+        val unpinned = agents.filterNot { pinnedRowsByColumn.containsKey(it.col) }.sortedWith(byPriority)
+        return pinned + unpinned
     }
 
     fun dismissColorSelectionDialog() {
@@ -128,6 +151,7 @@ class GameViewModel(
 
         viewModelScope.launch {
             val (queenStatesMap, cellCostsMap) = loadBoardStates(size)
+            val orderedAgents = interactionOrder(agents)
             boardState = boardState.copy(
                 queens = agents,
                 boardSize = size,
@@ -142,8 +166,9 @@ class GameViewModel(
                         QueenState(pos.first, pos.second, color, boardState.cellCosts[pos] ?: 1)
                     }
                     game.start(
-                        agents = agents,
+                        agents = orderedAgents,
                         queenStates = queenStates,
+                        fixedRowsByColumn = pinnedRowsByColumn,
                         onAgentsCreated = { },
                         onSolutionFound = { queens, totalCost ->
                             solutions = solutions + listOf(Triple(queens, size, totalCost))
@@ -196,6 +221,8 @@ class GameViewModel(
             isGameStarted = false
             animationSpeedValue = AnimationSpeed.MEDIUM
             sortAscending = true
+            pinnedRowsByColumn = emptyMap()
+            columnPriorities = emptyMap()
 
             val agents = List(defaultBoardSize) { i ->
                 QueenPriorityManager.createQueen(

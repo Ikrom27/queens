@@ -40,7 +40,8 @@ fun SolutionDialog(viewModel: GameViewModel) {
                 boardSizeDp = 468f,
                 showCoordinates = true,
                 showAgentNumbers = true,
-                showCellCosts = true
+                showCellCosts = true,
+                columnPriorities = viewModel.columnPriorities
             )
         },
         confirmButton = {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,13 +38,17 @@ import ru.ikrom.mirea.queens.domain.AgentColor
 @Composable
 fun ColorSelectionDialog(
     showDialog: Boolean,
+    initialPriority: Int,
+    initialPin: Boolean,
     onDismiss: () -> Unit,
-    onStateSelected: (AgentColor, Int) -> Unit
+    onStateSelected: (AgentColor, Int, Int, Boolean) -> Unit
 ) {
     if (!showDialog) return
 
     var selectedColor by remember { mutableStateOf(AgentColor.RED) }
     var costInput by remember { mutableStateOf("50") }
+    var priorityInput by remember(showDialog, initialPriority) { mutableStateOf(initialPriority.toString()) }
+    var pinFigure by remember(showDialog, initialPin) { mutableStateOf(initialPin) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -111,13 +116,70 @@ fun ColorSelectionDialog(
                             .padding(8.dp)
                     )
                 }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Приоритет (меньше — раньше в цепочке):",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    BasicTextField(
+                        value = priorityInput,
+                        onValueChange = { newValue ->
+                            if (newValue.isEmpty() || newValue.toIntOrNull() != null) {
+                                priorityInput = newValue
+                            }
+                        },
+                        textStyle = TextStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            fontSize = 16.sp
+                        ),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .size(80.dp, 48.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                2.dp,
+                                MaterialTheme.colorScheme.primary,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(8.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = pinFigure,
+                        onCheckedChange = { pinFigure = it }
+                    )
+                    Text(
+                        text = "Закрепить фигуру на этой клетке",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
                     val cost = costInput.toIntOrNull() ?: 1
-                    onStateSelected(selectedColor, cost)
+                    val priority = priorityInput.toIntOrNull()?.coerceAtLeast(1) ?: initialPriority.coerceAtLeast(1)
+                    onStateSelected(selectedColor, cost, priority, pinFigure)
                 }
             ) {
                 Text("OK")

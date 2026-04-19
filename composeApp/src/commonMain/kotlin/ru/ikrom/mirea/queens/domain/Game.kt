@@ -6,6 +6,7 @@ class Game {
     suspend fun start(
         agents: List<Agent>,
         queenStates: List<QueenState>,
+        fixedRowsByColumn: Map<Int, Int> = emptyMap(),
         onAgentsCreated: suspend (List<Agent>) -> Unit = {},
         onSolutionFound: (List<Agent>, Int) -> Unit,
         onBoardUpdate: suspend (BoardState) -> Unit
@@ -40,7 +41,10 @@ class Game {
             val current = agents[currentIndex]
             current.prevQueen = placed.lastOrNull()
 
-            val availableStates = queenStates.filter { it.col == current.col }.sortedByDescending { it.row }
+            val statesForColumn = queenStates.filter { it.col == current.col }.sortedByDescending { it.row }
+            val availableStates = fixedRowsByColumn[current.col]?.let { row ->
+                statesForColumn.filter { it.row == row }
+            } ?: statesForColumn
             for (state in availableStates) {
                 current.row = state.row
 

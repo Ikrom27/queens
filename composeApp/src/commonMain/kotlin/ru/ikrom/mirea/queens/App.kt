@@ -56,6 +56,8 @@ fun App(repository: IRepository = RepositoryInMemory()) {
                 ) {
                     Board(
                         boardState = viewModel.boardState,
+                        pinnedRowsByColumn = viewModel.pinnedRowsByColumn,
+                        columnPriorities = viewModel.columnPriorities,
                         onCellClick = { row, col -> viewModel.onCellClick(row, col) }
                     )
                 }
@@ -69,10 +71,17 @@ fun App(repository: IRepository = RepositoryInMemory()) {
                 )
             }
 
+            val selected = viewModel.selectedCellForColor
+            val dialogPriority = selected?.second?.let { viewModel.priorityForColumn(it) } ?: 1
+            val dialogPin = selected?.let { (r, c) -> viewModel.pinnedRowsByColumn[c] == r } ?: false
             ColorSelectionDialog(
                 showDialog = viewModel.showColorSelectionDialog,
+                initialPriority = dialogPriority,
+                initialPin = dialogPin,
                 onDismiss = { viewModel.dismissColorSelectionDialog() },
-                onStateSelected = { color, cost -> viewModel.setCellState(color, cost) }
+                onStateSelected = { color, cost, priority, pin ->
+                    viewModel.setCellState(color, cost, priority, pin)
+                }
             )
         }
     }

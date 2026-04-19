@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.ikrom.mirea.queens.domain.Agent
@@ -36,6 +38,8 @@ fun CommonBoard(
     currentQueen: Agent? = null,
     attackingQueen: Agent? = null,
     useSquareForQueen: Boolean = false,
+    pinnedRowsByColumn: Map<Int, Int> = emptyMap(),
+    columnPriorities: Map<Int, Int> = emptyMap(),
     onCellClick: ((row: Int, col: Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -59,10 +63,20 @@ fun CommonBoard(
                         val topCoordinate = if (showTopCoordinate) file.toString() else ""
                         val leftCoordinate = if (showLeftCoordinate) (boardSize - rank + 1).toString() else ""
 
+                        val isPinnedQueen =
+                            hasQueen && pinnedRowsByColumn[col] == row
+
+                        val queenPriorityLabel =
+                            columnPriorities[col] ?: (col + 1)
+
                         CommonSquare(
                             isDarkSquare = isDarkSquare,
                             hasQueen = hasQueen,
-                            agentNumber = queenOnCell?.agentNumber,
+                            queenPieceLabel = if (showAgentNumbers && queenOnCell != null) {
+                                queenPriorityLabel
+                            } else {
+                                null
+                            },
                             cellColor = queenStates[Pair(row, col)] ?: AgentColor.RED,
                             cellCost = cellCosts[Pair(row, col)] ?: 1,
                             showTopCoordinate = showTopCoordinate,
@@ -77,7 +91,8 @@ fun CommonBoard(
                             showAgentNumbers = showAgentNumbers,
                             showCellCosts = showCellCosts,
                             useSquareForQueen = useSquareForQueen,
-                            onClick = { onCellClick?.invoke(row, col) },
+                            isPinnedQueen = isPinnedQueen,
+                            onSquareClick = onCellClick?.let { handler -> { handler(row, col) } },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxSize()
@@ -93,7 +108,7 @@ fun CommonBoard(
 fun CommonSquare(
     isDarkSquare: Boolean,
     hasQueen: Boolean = false,
-    agentNumber: Int? = null,
+    queenPieceLabel: Int? = null,
     cellColor: AgentColor = AgentColor.RED,
     cellCost: Int = 1,
     showTopCoordinate: Boolean = false,
@@ -108,16 +123,12 @@ fun CommonSquare(
     showAgentNumbers: Boolean = true,
     showCellCosts: Boolean = true,
     useSquareForQueen: Boolean = false,
-    onClick: (() -> Unit)? = null,
+    isPinnedQueen: Boolean = false,
+    onSquareClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier.then(
-            if (onClick != null) Modifier.clickable { onClick() } else Modifier
-        )
-    ) {
+    Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val defaultColor = if (isDarkSquare) darkSquareColor else lightSquareColor
             val color = when {
                 isPlaced -> Color.Green
                 isAttacking -> Color.Red
@@ -125,39 +136,6 @@ fun CommonSquare(
                 else -> cellColor.getShade(isDarkSquare)
             }
             drawRect(color = color)
-        }
-
-        if (hasQueen) {
-            if (useSquareForQueen) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize(0.6f)
-                        .align(Alignment.Center)
-                        .background(Color.Black)
-                )
-            } else {
-                val cellSize = boardSizeDp.dp / max(1, boardSize)
-                val queenSize = cellSize * 0.6f
-                Text(
-                    text = "♛",
-                    color = Color.Black,
-                    fontSize = (queenSize.value * 1.5).sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
-        }
-
-        if (hasQueen && agentNumber != null && showAgentNumbers) {
-            Text(
-                text = agentNumber.toString(),
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-            )
         }
 
         if (showTopCoordinate && topCoordinate.isNotEmpty()) {
@@ -168,6 +146,7 @@ fun CommonSquare(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 2.dp)
+                    .zIndex(1f)
             )
         }
 
@@ -179,6 +158,7 @@ fun CommonSquare(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 2.dp)
+                    .zIndex(1f)
             )
         }
 
@@ -191,8 +171,111 @@ fun CommonSquare(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 2.dp)
+                    .zIndex(1f)
             )
         }
+
+        if (onSquareClick != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .zIndex(2f)
+                    .clickable { onSquareClick() }
+            )
+        }
+        if (hasQueen) {
+            Box(
+                Modifier
+                    .fillMaxSize(if (useSquareForQueen) 0.6f else 1f)
+                    .align(Alignment.Center)
+                    .zIndex(3f),
+                contentAlignment = Alignment.Center
+            ) {
+                QueenPieceVisual(
+                    useSquareForQueen = useSquareForQueen,
+                    boardSizeDp = boardSizeDp,
+                    boardSize = boardSize,
+                    isPinnedQueen = isPinnedQueen && !useSquareForQueen
+                )
+            }
+            if (showAgentNumbers && queenPieceLabel != null) {
+                Text(
+                    text = queenPieceLabel.toString(),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 2.dp, end = 2.dp)
+                        .zIndex(4f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueenPieceVisual(
+    useSquareForQueen: Boolean,
+    boardSizeDp: Float,
+    boardSize: Int,
+    isPinnedQueen: Boolean
+) {
+    if (useSquareForQueen) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        )
+    } else {
+        val cellSize = boardSizeDp.dp / max(1, boardSize)
+        val queenSize = cellSize * 0.6f
+        val glyphSpValue = queenSize.value * 1.5f
+        val fontSize = glyphSpValue.sp
+        if (isPinnedQueen) {
+            OutlinedQueenGlyph(
+                fillColor = Color.Black,
+                outlineColor = Color.Red,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                outlineWidth = 2.5f
+            )
+        } else {
+            Text(
+                text = "♛",
+                color = Color.Black,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutlinedQueenGlyph(
+    fillColor: Color,
+    outlineColor: Color,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    outlineWidth: Float
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Text(
+            text = "♛",
+            color = outlineColor,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            style = TextStyle(
+                shadow = null,
+                drawStyle = Stroke(width = outlineWidth)
+            )
+        )
+        Text(
+            text = "♛",
+            color = fillColor,
+            fontSize = fontSize,
+            fontWeight = fontWeight
+        )
     }
 }
 
