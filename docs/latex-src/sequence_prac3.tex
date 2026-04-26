@@ -1,0 +1,71 @@
+\documentclass[border=10pt]{standalone}
+\usepackage{pgf-umlsd}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{russian}
+\setotherlanguage{english}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Courier New}
+
+\begin{document}
+\begin{sequencediagram}
+  \newthread{user}{Пользователь}
+  \newinst[0.8]{ui}{Интерфейс}
+  \newinst[0.8]{vm}{Модель представления}
+  \newinst[0.8]{game}{Алгоритм поиска}
+  \newinst[0.8]{agent}{Агент-ферзь}
+  \newinst[0.8]{repo}{Хранилище данных}
+
+  % --- Настройка клетки ---
+  \begin{call}{user}{Нажатие на клетку доски}{ui}{}
+  \end{call}
+
+  \begin{call}{ui}{Открыть диалог настройки клетки}{vm}{}
+    \begin{call}{vm}{Получить текущий приоритет и закрепление}{vm}{}
+    \end{call}
+  \end{call}
+
+  \begin{call}{user}{Задать цвет, стоимость, приоритет, закрепление}{ui}{}
+  \end{call}
+
+  \begin{call}{ui}{Сохранить настройки клетки}{vm}{}
+    \begin{call}{vm}{Обновить приоритет столбца}{vm}{}
+    \end{call}
+    \begin{call}{vm}{Обновить или снять закрепление строки}{vm}{}
+    \end{call}
+    \begin{call}{vm}{Сохранить цвет и стоимость в хранилище}{repo}{}
+    \end{call}
+  \end{call}
+
+  % --- Запуск поиска ---
+  \begin{call}{user}{Нажатие «Запустить поиск»}{ui}{}
+    \begin{call}{ui}{Запустить поиск решений}{vm}{}
+      \begin{call}{vm}{Загрузить цвета и стоимости всех клеток}{repo}{Карты цветов и стоимостей}
+      \end{call}
+      \begin{call}{vm}{Определить порядок обхода агентов}{vm}{Закреплённые первыми, затем по приоритету}
+      \end{call}
+      \begin{call}{vm}{Передать агентов и ограничения алгоритму}{game}{}
+
+        \begin{sdblock}{Перебор с возвратом}{для каждого агента в заданном порядке}
+          \begin{call}{game}{Получить допустимые строки для столбца}{game}{Только закреплённая строка или все строки}
+          \end{call}
+          \begin{call}{game}{Проверить конфликт с уже размещёнными ферзями}{agent}{Есть конфликт / нет конфликта}
+          \end{call}
+          \begin{call}{game}{Обновить отображение доски}{vm}{}
+          \end{call}
+        \end{sdblock}
+
+        \begin{sdblock}{При нахождении решения}{}
+          \begin{call}{game}{Передать найденное решение и его стоимость}{vm}{}
+          \end{call}
+        \end{sdblock}
+
+      \end{call}
+    \end{call}
+  \end{call}
+
+\end{sequencediagram}
+\end{document}

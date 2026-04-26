@@ -1,0 +1,21 @@
+# Ignore everything not needed for the Docker image
+composeApp/
+docs/
+plans/
+devtools/
+kotlin-js-store/
+.gradle/
+.idea/
+.git/
+*.md
+
+# Keep only the pre-built JARs from these modules
+shared-domain/src/
+shared-protocol/src/
+data-access/src/
+environment-service/src/
+queen-agent-service/src/
+
+# Keep build outputs
+!environment-service/build/libs/
+!queen-agent-service/build/libs/

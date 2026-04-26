@@ -1,0 +1,767 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Отчет по практической задаче 2}
+\addcontentsline{toc}{section}{Отчет по практической задаче 2}
+
+\section{Общий алгоритм работы}
+
+В рамках выполнения второй практической задачи была разработана и реализована расширенная агентно-ориентированная модель задачи о расстановке N ферзей с интеграцией базы знаний для хранения состояний агентов. Алгоритм работы приложения основан на методе полного перебора с возвратом (backtracking), который был модифицирован для учета цветовых меток и стоимостей состояний, получаемых из базы данных.
+
+Процесс работы приложения начинается с инициализации, при которой устанавливается подключение к базе данных PostgreSQL, запущенной через Docker-контейнер. После успешного подключения происходит инициализация состояний доски для заданного размера. Система проверяет наличие уже инициализированных состояний в базе данных, и если они отсутствуют, выполняется массовая вставка записей для каждой клетки доски с параметрами по умолчанию: красный цвет и единичная стоимость. Это позволяет избежать повторной инициализации при последующих запусках приложения.
+
+После инициализации базы данных происходит создание агентов-ферзей. Каждый агент представляет собой экземпляр отдельного класса, наследуемого от базового класса Queen, что обеспечивает возможность индивидуализации поведения в будущем. Агенты создаются с фиксированными столбцами, соответствующими их порядковому номеру, и начальной строкой, равной нулю. Все агенты получают ссылку на репозиторий для взаимодействия с базой данных.
+
+Основной алгоритм поиска решений реализован в классе Game и использует рекурсивный подход с возвратом. Алгоритм начинает работу с первого агента и последовательно перебирает все возможные состояния для каждого из них. В отличие от классической реализации, где агенты итерировались по числам, в данной версии агенты итерируются по состояниям, которые предварительно загружаются из базы данных. Это означает, что перед началом поиска все возможные состояния для каждого агента уже известны и хранятся в памяти.
+
+Для каждого агента алгоритм получает список доступных состояний из базы данных, фильтруя их по столбцу агента. Состояния сортируются по убыванию номера строки для обеспечения предсказуемого порядка перебора. Для каждого состояния алгоритм устанавливает текущую позицию агента и добавляет его в список размещенных ферзей. Затем выполняется проверка на наличие атаки со стороны уже размещенных ферзей.
+
+Проверка на атаку учитывает не только классические правила шахмат (горизонталь, вертикаль и диагонали), но и цветовые метки состояний. Каждый агент имеет цвет, который хранится в базе данных, и при проверке учитывается правило: если цвет первого размещенного ферзя не совпадает с цветом текущего проверяемого агента, то считается, что происходит атака. Это правило было введено для усложнения задачи и учета цветовых ограничений.
+
+Если атака не обнаружена, алгоритм переходит к следующему агенту рекурсивно. Если все агенты успешно размещены без конфликтов, фиксируется найденное решение. При этом вычисляется полная стоимость решения как сумма стоимостей всех занятых позиций, которые также хранятся в базе данных. Найденное решение сохраняется в список решений вместе с его полной стоимостью.
+
+Если атака обнаружена, алгоритм выполняет возврат: удаляет текущего агента из списка размещенных и переходит к следующему состоянию для текущего агента. Если все состояния для текущего агента исчерпаны, происходит возврат к предыдущему агенту и продолжение перебора его состояний.
+
+Важной особенностью алгоритма является то, что все состояния агентов загружаются из базы данных один раз перед началом поиска и хранятся в памяти в виде ассоциативных массивов. Это позволяет избежать множественных запросов к базе данных в процессе перебора и значительно повышает производительность. Обновление состояний в базе данных происходит только при явном изменении пользователем цвета или стоимости клетки через графический интерфейс.
+
+Процесс завершения работы приложения происходит автоматически после нахождения всех возможных решений или при остановке пользователем. При этом подключение к базе данных корректно закрывается, а все найденные решения сохраняются в памяти для последующего просмотра и анализа.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=\textwidth]{sequence_diagram.png}
+	\caption{Диаграмма последовательности инициализации, запуска и завершения игры}
+	\label{fig:sequence_diagram}
+\end{figure}
+
+\section{Описание переработок архитектуры кода}
+
+В процессе выполнения второй практической задачи была проведена существенная переработка архитектуры проекта для обеспечения интеграции с базой данных и поддержки новых функциональных возможностей. Основные изменения коснулись структуры доменного слоя, организации взаимодействия агентов с репозиторием данных и подхода к хранению и использованию состояний.
+
+Ключевым изменением архитектуры стал переход от итерации агентов по числам к итерации по состояниям. В новой архитектуре агенты работают с объектами состояний QueenState, которые содержат полную информацию о позиции, включая номер строки, номер столбца, цветовую метку и стоимость. Это позволило отделить логику перебора от конкретных значений позиций и подготовило основу для более сложных правил взаимодействия агентов.
+
+Был введен новый класс QueenState, который представляет собой data class с полями row, col, color и cost. Этот класс служит контейнером для хранения информации о состоянии клетки доски и используется для передачи данных между различными компонентами системы. Листинг 1 демонстрирует реализацию класса QueenState.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+data class QueenState(
+    val row: Int,
+    val col: Int,
+    val color: AgentColor = AgentColor.RED,
+    val cost: Int = 1
+)
+\end{minted}
+
+Архитектура репозитория была переработана для поддержки асинхронных операций с базой данных. Интерфейс IRepository был расширен новыми методами для работы с состояниями: initializeBoardStates(), getAllStates() и resetBoardStates(). Все методы интерфейса объявлены как suspend-функции, что позволяет выполнять операции ввода-вывода без блокировки основного потока выполнения. Листинг 2 показывает полный интерфейс IRepository с новыми методами.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+interface IRepository {
+    suspend fun getCellColor(row: Int, col: Int, boardSize: Int): AgentColor
+
+    suspend fun getCellCost(row: Int, col: Int, boardSize: Int): Int
+
+    suspend fun saveCellState(
+        agentNumber: Int,
+        row: Int,
+        col: Int,
+        color: AgentColor,
+        cost: Int,
+        boardSize: Int
+    )
+
+    suspend fun initializeBoardStates(boardSize: Int)
+
+    suspend fun getAllStates(boardSize: Int): Map<Pair<Int, Int>, Pair<AgentColor, Int>>
+
+    suspend fun resetBoardStates(boardSize: Int)
+}
+\end{minted}
+
+В классе Game была полностью переработана логика работы с состояниями. Вместо генерации состояний на лету, теперь все состояния загружаются из репозитория перед началом поиска решений и хранятся в ассоциативных массивах queenStatesMap и cellCostsMap. Это позволяет быстро получать доступ к цвету и стоимости любой клетки без необходимости выполнения запросов к базе данных. Ассоциативные массивы используют пары координат (row, col) в качестве ключей, что обеспечивает эффективный поиск данных. Листинг 3 демонстрирует полный метод start() класса Game с созданием ассоциативных массивов.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+class Game {
+    suspend fun start(
+        agents: List<Agent>,
+        queenStates: List<QueenState>,
+        onAgentsCreated: suspend (List<Agent>) -> Unit = {},
+        onSolutionFound: (List<Agent>, Int) -> Unit,
+        onBoardUpdate: suspend (BoardState) -> Unit
+    ) {
+        val boardSize = agents.size
+        if (boardSize == 0) return
+
+        onAgentsCreated(agents)
+
+        val placed = ArrayList<Agent>()
+        val queenStatesMap = queenStates.associate { 
+            Pair(it.row, it.col) to it.color 
+        }
+        val cellCostsMap = queenStates.associate { 
+            Pair(it.row, it.col) to it.cost 
+        }
+
+        fun snapshotPlaced(): List<Agent> = placed.map { agent ->
+            QueenPriorityManager.createQueen(
+                agentNumber = agent.agentNumber,
+                row = agent.row,
+                col = agent.col,
+                prevQueen = null,
+                repository = agent.repository
+            )
+        }
+
+        suspend fun backtracking(currentIndex: Int) {
+            if (currentIndex == boardSize) {
+                val snap = snapshotPlaced()
+                val totalCost = snap.sumOf { cellCostsMap.getOrElse(Pair(it.row, it.col)) { 1 } }
+                onSolutionFound(snap, totalCost)
+                return
+            }
+
+            val current = agents[currentIndex]
+            current.prevQueen = placed.lastOrNull()
+
+            val availableStates = queenStates.filter { it.col == current.col }.sortedByDescending { it.row }
+            for (state in availableStates) {
+                current.row = state.row
+
+                placed.add(current)
+
+                val attackingQueen = current.checkUnderAttack(queenStatesMap)
+
+                val snapshot = snapshotPlaced()
+                val snapshotCurrent = snapshot.last()
+                val snapshotAttacker = if (attackingQueen != null) {
+                    snapshot.firstOrNull { it.col == attackingQueen.col }
+                } else null
+
+                onBoardUpdate(
+                    BoardState(
+                        queens = snapshot,
+                        queenStates = queenStatesMap,
+                        cellCosts = cellCostsMap,
+                        currentQueen = snapshotCurrent,
+                        attackingQueen = snapshotAttacker,
+                        boardSize = boardSize
+                    )
+                )
+
+                if (attackingQueen == null) {
+                    backtracking(currentIndex + 1)
+                }
+
+                placed.removeLast()
+            }
+
+            current.row = 0
+            current.prevQueen = null
+        }
+
+        backtracking(0)
+    }
+}
+\end{minted}
+
+В классе Queen была модифицирована логика проверки на атаку для учета цветовых меток. Метод checkUnderAttack() теперь принимает карту состояний queenStates, из которой получает цвет текущего агента и цвет первого размещенного ферзя. Если цвета не совпадают, метод возвращает ссылку на атакующего агента, что приводит к отклонению текущего состояния. Это изменение потребовало введения вспомогательного метода getFirstQueenColor(), который рекурсивно проходит по цепочке предыдущих агентов до первого элемента и получает его цвет. Листинг 4 демонстрирует полную реализацию метода checkUnderAttack() с учетом цветовых ограничений.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+override fun checkUnderAttack(
+    nextRow: Int,
+    nextCol: Int,
+    nextColor: AgentColor,
+    queenStates: Map<Pair<Int, Int>, AgentColor>
+): Agent? {
+    val currentColor = getCurrentColor(queenStates)
+
+    if (nextCol == col ||
+        row - col == nextRow - nextCol ||
+        row + col == nextRow + nextCol ||
+        row == nextRow
+    ) {
+        return this
+    }
+
+    val firstQueenColor = getFirstQueenColor(queenStates)
+
+    if (firstQueenColor != nextColor) {
+        return this
+    }
+
+    if (prevQueen == null) {
+        return null
+    }
+    return prevQueen!!.checkUnderAttack(nextRow, nextCol, nextColor, queenStates)
+}
+\end{minted}
+
+Архитектура была дополнена механизмом создания агентов через класс QueenPriorityManager. Этот класс отвечает за создание экземпляров агентов соответствующего типа в зависимости от номера агента. Это позволяет поддерживать индивидуальные классы для каждого ферзя и обеспечивает единый интерфейс для работы с ними. Листинг 5 демонстрирует полную реализацию класса QueenPriorityManager.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+object QueenPriorityManager {
+    fun createQueen(
+        agentNumber: Int,
+        row: Int,
+        col: Int,
+        prevQueen: Agent?,
+        repository: IRepository
+    ): Agent = when (agentNumber) {
+        1 -> Queen1(row, col, prevQueen, repository)
+        2 -> Queen2(row, col, prevQueen, repository)
+        3 -> Queen3(row, col, prevQueen, repository)
+        4 -> Queen4(row, col, prevQueen, repository)
+        5 -> Queen5(row, col, prevQueen, repository)
+        6 -> Queen6(row, col, prevQueen, repository)
+        7 -> Queen7(row, col, prevQueen, repository)
+        8 -> Queen8(row, col, prevQueen, repository)
+        9 -> Queen9(row, col, prevQueen, repository)
+        10 -> Queen10(row, col, prevQueen, repository)
+        11 -> Queen11(row, col, prevQueen, repository)
+        12 -> Queen12(row, col, prevQueen, repository)
+        13 -> Queen13(row, col, prevQueen, repository)
+        14 -> Queen14(row, col, prevQueen, repository)
+        15 -> Queen15(row, col, prevQueen, repository)
+        16 -> Queen16(row, col, prevQueen, repository)
+        17 -> Queen17(row, col, prevQueen, repository)
+        18 -> Queen18(row, col, prevQueen, repository)
+        19 -> Queen19(row, col, prevQueen, repository)
+        20 -> Queen20(row, col, prevQueen, repository)
+        else -> Queen(agentNumber, row, col, prevQueen, repository)
+    }
+}
+\end{minted}
+
+В слое представления (GameViewModel) была переработана логика управления состоянием игры. ViewModel теперь отвечает за загрузку состояний из репозитория при инициализации и при изменении размера доски. Состояния загружаются один раз и кэшируются в объекте boardState, который содержит карты queenStates и cellCosts для быстрого доступа. Это позволяет избежать повторных запросов к базе данных при каждом обновлении интерфейса. Листинг 6 показывает реализацию метода loadBoardStates(), который выполняет инициализацию и загрузку всех состояний из репозитория.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+private suspend fun loadBoardStates(
+    boardSize: Int
+): Pair<Map<Pair<Int, Int>, AgentColor>, Map<Pair<Int, Int>, Int>> {
+    repository.initializeBoardStates(boardSize)
+    val allStates = repository.getAllStates(boardSize)
+    val queenStatesMap = allStates.mapValues { it.value.first }
+    val cellCostsMap = allStates.mapValues { it.value.second }
+    return Pair(queenStatesMap, cellCostsMap)
+}
+\end{minted}
+
+Переработка архитектуры также коснулась организации кода на уровне пакетов. Были выделены отдельные пакеты для различных слоев приложения:
+\begin{itemize}
+\item \textbf{domain} - содержит интерфейсы и классы, описывающие бизнес-логику
+\item \textbf{data} - включает реализации репозиториев и работу с базой данных
+\item \textbf{presentation} - содержит ViewModel и компоненты пользовательского интерфейса
+\end{itemize}
+Такое разделение обеспечивает четкое разделение ответственности и упрощает поддержку и расширение кода.
+
+Таким образом, переработка архитектуры обеспечила гибкую и расширяемую структуру приложения, готовую к интеграции с базой данных и поддержке новых функциональных возможностей, включая учет цветовых меток и стоимостей состояний.
+
+\section{Описание интеграции с БД}
+
+Интеграция с базой данных является ключевым компонентом второй практической задачи, так как именно база данных служит хранилищем знаний о состояниях агентов. Для реализации этой функциональности была выбрана система управления базами данных PostgreSQL, которая обеспечивает надежность, производительность и поддержку сложных запросов. База данных запускается в Docker-контейнере, что упрощает развертывание и изоляцию окружения.
+
+Для управления базой данных был создан файл docker-compose.yml, который описывает конфигурацию контейнера PostgreSQL. В конфигурации указаны параметры подключения: имя базы данных queens\_db, имя пользователя queens\_user и пароль queens\_password. Для избежания конфликтов с другими проектами используется нестандартный порт 15432 вместо стандартного 5432. Также настроен healthcheck для проверки готовности базы данных к работе и volume для сохранения данных между перезапусками контейнера. Листинг 7 показывает содержимое файла docker-compose.yml с полной конфигурацией контейнера PostgreSQL.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{yaml}
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: queens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: queens_db
+      POSTGRES_USER: queens_user
+      POSTGRES_PASSWORD: queens_password
+    ports:
+      - "15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U queens_user -d queens_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
+\end{minted}
+
+Инициализация схемы базы данных выполняется с помощью SQL-скрипта init.sql, который автоматически запускается при первом старте контейнера. Скрипт создает две таблицы: agent\_states для хранения состояний агентов и solutions для хранения найденных решений. Таблица agent\_states содержит следующие поля:
+\begin{itemize}
+\item \textbf{id} - первичный ключ
+\item \textbf{agent\_number} - номер агента
+\item \textbf{row\_position} - номер строки
+\item \textbf{col\_position} - номер столбца
+\item \textbf{color} - цветовая метка (RED, GREEN или BLUE)
+\item \textbf{cost} - стоимость состояния
+\item \textbf{board\_size} - размер доски
+\item \textbf{created\_at} и \textbf{updated\_at} - временные метки
+\end{itemize}
+Для обеспечения уникальности комбинации полей создано ограничение UNIQUE. Листинг 8 демонстрирует SQL-запрос для создания таблицы agent\_states.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{sql}
+CREATE TABLE IF NOT EXISTS agent_states (
+    id SERIAL PRIMARY KEY,
+    agent_number INTEGER NOT NULL,
+    row_position INTEGER NOT NULL,
+    col_position INTEGER NOT NULL,
+    color VARCHAR(20) NOT NULL CHECK (color IN ('RED', 'GREEN', 'BLUE')),
+    cost INTEGER NOT NULL DEFAULT 1,
+    board_size INTEGER NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(agent_number, row_position, col_position, board_size)
+);
+\end{minted}
+
+Для повышения производительности запросов были созданы индексы по следующим полям:
+\begin{itemize}
+\item \textbf{agent\_states}: agent\_number, row\_position, col\_position
+\item \textbf{solutions}: board\_size, total\_cost
+\end{itemize}
+Индексы позволяют значительно ускорить выполнение запросов, особенно при работе с большими объемами данных. Также был создан триггер для автоматического обновления поля updated\_at при изменении записей в таблице agent\_states, что позволяет отслеживать время последнего изменения каждого состояния.
+
+Для подключения к базе данных из приложения был создан объект DatabaseConnection, который реализует паттерн Singleton для управления единственным подключением к базе данных. Объект хранит параметры подключения в константах и обеспечивает ленивое создание подключения при первом запросе. Метод getConnection() проверяет наличие активного подключения и создает новое, если предыдущее было закрыто или не существует. Все операции с базой данных выполняются в контексте Dispatchers.IO для обеспечения неблокирующего выполнения. Листинг 9 показывает полную реализацию объекта DatabaseConnection.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+object DatabaseConnection {
+    private const val URL = "jdbc:postgresql://localhost:15432/queens_db"
+    private const val USER = "queens_user"
+    private const val PASSWORD = "queens_password"
+    private var connection: Connection? = null
+
+    suspend fun getConnection(): Connection = withContext(Dispatchers.IO) {
+        if (connection == null || connection?.isClosed == true) {
+            try {
+                connection = DriverManager.getConnection(URL, USER, PASSWORD)
+                println("✅ Подключение к базе данных установлено")
+            } catch (e: SQLException) {
+                println("❌ Ошибка подключения к базе данных: ${e.message}")
+                throw e
+            }
+        }
+        connection!!
+    }
+
+    suspend fun closeConnection() = withContext(Dispatchers.IO) {
+        try {
+            connection?.close()
+            connection = null
+            println("✅ Подключение к базе данных закрыто")
+        } catch (e: SQLException) {
+            println("❌ Ошибка при закрытии подключения: ${e.message}")
+        }
+    }
+
+    fun isConnected(): Boolean = connection != null && connection?.isClosed == false
+}
+\end{minted}
+
+Реализация репозитория для JVM-платформы (RepositoryJvm) предоставляет методы для работы с базой данных. Метод getCellColor() выполняет запрос к таблице agent\_states для получения цвета клетки по заданным координатам и размеру доски. Если запись не найдена, возвращается значение по умолчанию AgentColor.RED. Аналогично работает метод getCellCost(), который возвращает стоимость клетки или единицу, если запись не найдена.
+
+Метод saveCellState() сохраняет или обновляет состояние клетки в базе данных. Используется SQL-конструкция INSERT ... ON CONFLICT ... DO UPDATE, которая позволяет вставить новую запись или обновить существующую, если нарушается ограничение уникальности. Это обеспечивает идемпотентность операции и позволяет безопасно вызывать метод несколько раз для одной и той же клетки. Листинг 10 демонстрирует полную реализацию метода saveCellState().
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+override suspend fun saveCellState(
+    agentNumber: Int,
+    row: Int,
+    col: Int,
+    color: AgentColor,
+    cost: Int,
+    boardSize: Int
+) = withContext(Dispatchers.IO) {
+    try {
+        val connection = DatabaseConnection.getConnection()
+        connection.prepareStatement(SqlQueries.SAVE_CELL_STATE).use { statement ->
+            statement.setInt(1, agentNumber)
+            statement.setInt(2, row)
+            statement.setInt(3, col)
+            statement.setString(4, color.name)
+            statement.setInt(5, cost)
+            statement.setInt(6, boardSize)
+
+            statement.executeUpdate()
+        }
+    } catch (e: Exception) {
+        println("❌ Error saving cell state ($row, $col): ${e.message}")
+    }
+    Unit
+}
+\end{minted}
+
+Метод initializeBoardStates() проверяет наличие инициализированных состояний для заданного размера доски и, если они отсутствуют, выполняет массовую вставку записей для всех клеток. Использование пакетной вставки (batch insert) позволяет значительно ускорить процесс инициализации по сравнению с построчной вставкой. Каждая клетка получает параметры по умолчанию: красный цвет и единичную стоимость. Листинг 11 демонстрирует полную реализацию метода initializeBoardStates().
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+override suspend fun initializeBoardStates(boardSize: Int) = withContext(Dispatchers.IO) {
+    try {
+        val connection = DatabaseConnection.getConnection()
+
+        connection.prepareStatement(SqlQueries.CHECK_BOARD_STATES).use { statement ->
+            statement.setInt(1, boardSize)
+            val resultSet = statement.executeQuery()
+            if (resultSet.next() && resultSet.getInt(1) > 0) {
+                println("ℹ️ Board states for size $boardSize already initialized")
+                return@withContext
+            }
+        }
+
+        connection.prepareStatement(SqlQueries.SAVE_CELL_STATE).use { statement ->
+            var agentNumber = 1
+            for (row in 0 until boardSize) {
+                for (col in 0 until boardSize) {
+                    statement.setInt(1, agentNumber)
+                    statement.setInt(2, row)
+                    statement.setInt(3, col)
+                    statement.setString(4, AgentColor.RED.name)
+                    statement.setInt(5, 1)
+                    statement.setInt(6, boardSize)
+
+                    statement.addBatch()
+                    agentNumber++
+                }
+            }
+            statement.executeBatch()
+            println("✅ Initialized board states for size $boardSize ($agentNumber cells)")
+        }
+    } catch (e: Exception) {
+        println("❌ Error initializing board states: ${e.message}")
+    }
+}
+\end{minted}
+
+Метод getAllStates() загружает все состояния для заданного размера доски и возвращает их в виде ассоциативного массива, где ключом является пара координат (row, col), а значением - пара из цвета и стоимости. Этот метод вызывается один раз перед началом поиска решений, и полученные данные кэшируются в памяти для быстрого доступа. Листинг 12 демонстрирует полную реализацию метода getAllStates().
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+override suspend fun getAllStates(boardSize: Int): Map<Pair<Int, Int>, Pair<AgentColor, Int>> =
+    withContext(Dispatchers.IO) {
+        try {
+            val connection = DatabaseConnection.getConnection()
+            connection.prepareStatement(SqlQueries.GET_ALL_STATES).use { statement ->
+                statement.setInt(1, boardSize)
+
+                val resultSet = statement.executeQuery()
+                val result = mutableMapOf<Pair<Int, Int>, Pair<AgentColor, Int>>()
+
+                while (resultSet.next()) {
+                    val row = resultSet.getInt("row_position")
+                    val col = resultSet.getInt("col_position")
+                    val colorString = resultSet.getString("color")
+                    val cost = resultSet.getInt("cost")
+
+                    val color = parseAgentColor(colorString)
+                    result[Pair(row, col)] = Pair(color, cost)
+                }
+
+                result
+            }
+        } catch (e: Exception) {
+            println("❌ Error getting all states: ${e.message}")
+            emptyMap()
+        }
+    }
+\end{minted}
+
+Метод resetBoardStates() удаляет все состояния для заданного размера доски, что позволяет сбросить конфигурацию и начать с нуля. Это может быть полезно для тестирования или при необходимости изменить параметры всех клеток сразу.
+
+Все SQL-запросы вынесены в отдельный объект SqlQueries для улучшения читаемости кода и упрощения поддержки. Каждый запрос представлен в виде строковой константы с использованием параметризованных запросов для защиты от SQL-инъекций. Листинг 13 демонстрирует полный объект SqlQueries с определением всех SQL-запросов.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+object SqlQueries {
+    const val GET_CELL_COLOR = """
+        SELECT color FROM agent_states
+        WHERE row_position = ? AND col_position = ? AND board_size = ?
+        LIMIT 1
+    """
+
+    const val GET_CELL_COST = """
+        SELECT cost FROM agent_states
+        WHERE row_position = ? AND col_position = ? AND board_size = ?
+        LIMIT 1
+    """
+
+    const val SAVE_CELL_STATE = """
+        INSERT INTO agent_states (agent_number, row_position, col_position, color, cost, board_size)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (agent_number, row_position, col_position, board_size)
+        DO UPDATE SET
+            color = EXCLUDED.color,
+            cost = EXCLUDED.cost
+    """
+
+    const val CHECK_BOARD_STATES = """
+        SELECT COUNT(*) FROM agent_states WHERE board_size = ?
+    """
+
+    const val GET_ALL_STATES = """
+        SELECT row_position, col_position, color, cost
+        FROM agent_states
+        WHERE board_size = ?
+    """
+
+    const val DELETE_BOARD_STATES = """
+        DELETE FROM agent_states WHERE board_size = ?
+    """
+}
+\end{minted}
+
+Таким образом, интеграция с базой данных обеспечивает надежное хранение состояний агентов, поддержку асинхронных операций и эффективное управление данными. Использование PostgreSQL в сочетании с Docker обеспечивает портабельность и простоту развертывания, а продуманная схема базы данных и индексы гарантируют высокую производительность запросов.
+
+\section{Учет цвета и стоимости}
+
+Учет цвета и стоимости состояний является важным нововведением второй практической задачи, которое значительно расширяет функциональность приложения и позволяет решать более сложные варианты задачи о ферзях. Цветовые метки и стоимости хранятся в базе данных для каждой клетки доски и учитываются при поиске решений.
+
+Цветовая метка представлена перечислением AgentColor, которое содержит три значения: RED, GREEN и BLUE. Каждое значение перечисления имеет текстовую метку для отображения в пользовательском интерфейсе и два оттенка цвета для визуализации клеток: светлый и темный. Это позволяет создавать визуально различимые клетки на шахматной доске в зависимости от их цвета. Листинг 14 демонстрирует реализацию перечисления AgentColor с тремя цветовыми вариантами.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+enum class AgentColor(
+    val label: String,
+    val lightShade: Color,
+    val darkShade: Color
+) {
+    RED(
+        label = "Красный",
+        lightShade = Color(0xfff0d9b5),
+        darkShade = Color(0xFFA57A58)
+    ),
+    GREEN(
+        label = "Зелёный",
+        lightShade = Color(0xFFB5F0BB),
+        darkShade = Color(0xFF5C8D4F)
+    ),
+    BLUE(
+        label = "Синий",
+        lightShade = Color(0xFFADD8E6),
+        darkShade = Color(0xFF396A92)
+    );
+
+    fun getShade(isDarkSquare: Boolean): Color = 
+        if (isDarkSquare) darkShade else lightShade
+}
+\end{minted}
+
+Правило учета цвета при проверке на атаку заключается в следующем: если цвет первого размещенного ферзя не совпадает с цветом текущего проверяемого агента, то считается, что происходит атака. Это правило реализовано в методе checkUnderAttack() класса Queen. Метод сначала получает цвет текущего агента из карты состояний, затем рекурсивно проходит по цепочке предыдущих агентов до первого элемента и получает его цвет. Если цвета не совпадают, метод возвращает ссылку на атакующего агента. Листинг 15 показывает реализацию вспомогательного метода getFirstQueenColor(), который выполняет поиск цвета первого ферзя в цепочке.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+private fun getFirstQueenColor(queenStates: Map<Pair<Int, Int>, AgentColor>): AgentColor {
+    var current: Agent? = this
+    while (current?.prevQueen != null) {
+        current = current.prevQueen
+    }
+    return current?.getCurrentColor(queenStates) ?: AgentColor.RED
+}
+\end{minted}
+
+Это правило создает дополнительное ограничение на допустимые конфигурации ферзей. Теперь не все классические решения задачи о ферзях будут допустимыми, так как они должны удовлетворять условию совпадения цветов всех ферзей с цветом первого ферзя. Это позволяет моделировать более сложные сценарии взаимодействия агентов и готовит основу для дальнейшего расширения функциональности.
+
+Стоимость состояния представляет собой целочисленное значение, которое характеризует "цену" размещения ферзя на данной клетке. Стоимость хранится в базе данных для каждой клетки и может быть изменена пользователем через графический интерфейс. По умолчанию все клетки имеют стоимость, равную единице.
+
+При нахождении решения вычисляется полная стоимость как сумма стоимостей всех занятых позиций. Это позволяет оценивать и сравнивать различные решения не только по их существованию, но и по их "качеству" с точки зрения стоимости. Полная стоимость вычисляется в методе backtracking() класса Game после успешного размещения всех ферзей. Листинг 16 демонстрирует вычисление полной стоимости решения.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+suspend fun backtracking(currentIndex: Int) {
+    if (currentIndex == boardSize) {
+        val snap = snapshotPlaced()
+        val totalCost = snap.sumOf { 
+            cellCostsMap.getOrElse(Pair(it.row, it.col)) { 1 } 
+        }
+        onSolutionFound(snap, totalCost)
+        return
+    }
+    // ... остальной код
+}
+\end{minted}
+
+Найденные решения сохраняются в списке вместе с их полной стоимостью. Пользователь имеет возможность сортировать решения по возрастанию или убыванию стоимости, что позволяет быстро находить наиболее дешевые или наиболее дорогие конфигурации. Сортировка реализована в свойстве sortedSolutions класса GameViewModel, которое возвращает отсортированный список решений в зависимости от значения флага sortAscending. Листинг 17 демонстрирует реализацию свойства sortedSolutions.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+val sortedSolutions: List<Triple<List<Agent>, Int, Int>>
+    get() = if (sortAscending) {
+        solutions.sortedBy { it.third }
+    } else {
+        solutions.sortedByDescending { it.third }
+    }
+\end{minted}
+
+Пользовательский интерфейс предоставляет возможность изменения цвета и стоимости любой клетки доски. При клике на клетку открывается диалоговое окно, в котором можно выбрать цвет из трех доступных вариантов и указать стоимость. После подтверждения изменений новое состояние сохраняется в базе данных через метод saveCellState() репозитория и обновляется в локальном кэше. Листинг 18 показывает реализацию метода setCellState(), который выполняет сохранение состояния клетки.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+fun setCellState(color: AgentColor, cost: Int) {
+    selectedCellForColor?.let { (row, col) ->
+        boardState = boardState.updateCellState(row, col, color, cost)
+        viewModelScope.launch {
+            val agentNumber = row * boardState.boardSize + col + 1
+            repository.saveCellState(
+                agentNumber, row, col, color, cost, boardState.boardSize
+            )
+        }
+    }
+    showColorSelectionDialog = false
+    selectedCellForColor = null
+}
+\end{minted}
+
+Визуализация цветов и стоимостей на доске реализована через компоненты пользовательского интерфейса. Каждая клетка отображается с цветом, соответствующим ее цветовой метке, и может показывать стоимость в виде текста или индикатора. Это позволяет пользователю наглядно видеть конфигурацию доски и принимать обоснованные решения при изменении параметров.
+
+Таким образом, учет цвета и стоимости состояний значительно расширяет функциональность приложения, позволяя решать более сложные варианты задачи о ферзях и оценивать качество найденных решений. Интеграция с базой данных обеспечивает персистентность настроек и возможность их изменения в процессе работы приложения.
+
+\section{Демонстрация работы приложения}
+
+Разработанное приложение успешно реализует все требования второй практической задачи и обеспечивает полноценную функциональность для работы с агентно-ориентированной моделью задачи о ферзях с учетом цветовых меток и стоимостей состояний. Приложение обладает интуитивно понятным графическим интерфейсом, который позволяет пользователю управлять всеми параметрами и наблюдать за процессом поиска решений в реальном времени.
+
+Главный экран приложения отображает шахматную доску размером 8x8. Клетки доски окрашены в соответствии с их цветовыми метками, полученными из базы данных. В правой части экрана расположена панель управления, позволяющая изменять количество ферзей, запускать и останавливать поиск решений, а также настраивать скорость анимации. В нижней части экрана отображается список найденных решений с указанием их полной стоимости. Список найденных решений предоставляет возможность сортировки по стоимости. Каждое решение отображается с указанием его порядкового номера и полной стоимости. Пользователь может переключать режим сортировки между возрастанием и убыванием стоимости, что позволяет быстро находить наиболее оптимальные конфигурации. При выборе решения из списка на доске отображается соответствующая расстановка ферзей.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.9\textwidth]{sreenshot1.png}
+	\caption{Главный экран приложения с шахматной доской и списком найденных решений}
+	\label{fig:screenshot1}
+\end{figure}
+
+Процесс изменения цвета и стоимости клетки реализован через диалоговое окно. При клике на любую клетку открывается окно, в котором можно выбрать один из трех доступных цветов (красный, зеленый, синий) и указать стоимость размещения ферзя на данной клетке. После подтверждения изменений новое состояние сохраняется в базе данных и немедленно отображается на доске. Это позволяет пользователю настраивать конфигурацию доски в соответствии с требованиями конкретной задачи.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.7\textwidth]{screenshot2.png}
+	\caption{Диалоговое окно изменения цвета и стоимости клетки}
+	\label{fig:screenshot2}
+\end{figure}
+
+Визуализация найденного решения на доске показывает ферзей в виде фигур на соответствующих клетках, а клетки окрашены в соответствии с их цветовыми метками. В правой части экрана отображается информация о выбранном решении, включая его полную стоимость и порядковый номер. Пользователь может просматривать различные решения, выбирая их из списка, и сравнивать их характеристики.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.9\textwidth]{screenshot4.png}
+	\caption{Визуализация выбранного решения на шахматной доске}
+	\label{fig:screenshot4}
+\end{figure}
+
+Приложение демонстрирует стабильную работу при различных размерах доски (от 1 до 20 ферзей) и корректно обрабатывает ошибки подключения к базе данных. В случае отсутствия подключения приложение использует значения по умолчанию и продолжает работу, выводя соответствующие сообщения в консоль. Это обеспечивает отказоустойчивость и удобство использования.
+
+Процесс поиска решений визуализируется в реальном времени, что позволяет пользователю наблюдать за работой алгоритма и понимать, как происходит перебор состояний и проверка на атаки. Анимация может быть настроена с различной скоростью, от мгновенного отображения до пошагового режима с задержками между шагами.
+
+Таким образом, разработанное приложение полностью соответствует требованиям второй практической задачи и предоставляет удобный инструмент для работы с агентно-ориентированной моделью задачи о ферзях с учетом цветовых меток и стоимостей состояний.

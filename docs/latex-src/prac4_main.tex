@@ -1,0 +1,28 @@
+% Корневой файл отчёта по практическому заданию 4
+% Сборка (нужен -shell-escape для minted):
+%   xelatex -shell-escape prac4_main.tex
+%   дважды для оглавления и перекрёстных ссылок
+
+\documentclass[14pt, a4paper]{extarticle}
+
+\include{Settings/packages}
+
+\include{Settings/format}
+
+\usepackage[left=3cm,right=1.5cm,top=2cm,bottom=2cm]{geometry}
+
+\include{Settings/listings}
+
+\begin{document}
+
+\include{macros}
+
+\includepdf[pages=-]{Титульник4.pdf}
+
+\include{tocpage}
+
+\include{prac4_arch}
+
+\include{prac4_impl}
+
+\end{document}

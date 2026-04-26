@@ -1,0 +1,249 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Отчет по практической задаче 3}
+\addcontentsline{toc}{section}{Отчет по практической задаче 3}
+
+\section{Общий алгоритм работы}
+
+В рамках выполнения третьей практической задачи была реализована возможность фиксации позиций выбранных ферзей и ручной приоритизации агентов. Два новых механизма были добавлены поверх существующей логики поиска: хранение закреплённых строк для отдельных столбцов и хранение пользовательских приоритетов для каждого столбца. Оба механизма влияют на то, в каком порядке агенты участвуют в переборе и какие строки для них считаются допустимыми.
+
+Пользователь взаимодействует с системой через диалог настройки клетки, который открывается при нажатии на любую клетку доски. Помимо уже существовавших параметров --- цвета и стоимости --- диалог теперь позволяет задать числовой приоритет для столбца выбранной клетки и включить или выключить закрепление ферзя в этой конкретной строке. После подтверждения система запоминает приоритет столбца и, если закрепление включено, запоминает, что ферзь данного столбца должен стоять именно в этой строке. Если закрепление выключено, ограничение для столбца снимается. Цвет и стоимость клетки при этом сохраняются в хранилище данных, как и прежде.
+
+Когда пользователь запускает поиск решений, система сначала загружает из хранилища цвета и стоимости всех клеток доски. Затем определяется порядок, в котором агенты будут участвовать в переборе. Агенты тех столбцов, для которых задано закрепление строки, выдвигаются вперёд --- они обрабатываются первыми. Внутри этой группы, а также внутри группы незакреплённых агентов, порядок определяется числовым приоритетом: агент с меньшим числом приоритета идёт раньше. При равных приоритетах порядок определяется номером столбца.
+
+Алгоритм перебора с возвратом работает над агентами строго в том порядке, который был определён на предыдущем шаге. Для каждого агента рассматриваются строки его столбца. Если для столбца задано закрепление, рассматривается только одна строка --- та, которую указал пользователь. Если закрепления нет, рассматриваются все строки столбца. Для каждой рассматриваемой строки проверяется, не атакует ли уже размещённый ферзь текущего агента с учётом позиций, диагоналей и цветовых ограничений. Если конфликта нет, агент размещается и алгоритм переходит к следующему. Если конфликт есть или все строки исчерпаны, алгоритм возвращается к предыдущему агенту и пробует следующую строку для него. Когда все агенты успешно размещены, фиксируется найденное решение и вычисляется суммарная стоимость занятых клеток.
+
+Важно подчеркнуть, что визуальное расположение столбцов на доске не изменяется: ферзи по-прежнему отображаются в своих столбцах. Меняется только логический порядок, в котором алгоритм перебирает агентов, и множество допустимых строк для закреплённых столбцов.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=\textwidth]{sequence_prac3.png}
+	\caption{Диаграмма последовательности: фиксация позиций и приоритизация агентов}
+	\label{fig:sequence_prac3}
+\end{figure}
+
+\section{Описание изменений в логике алгоритма}
+
+В процессе выполнения третьей практической задачи в модель представления были добавлены два новых поля состояния и три новых метода, а алгоритм поиска был расширен поддержкой карты закреплённых строк. Ниже описаны все изменённые и добавленные методы.
+
+В модель представления были добавлены два наблюдаемых поля: карта «номер столбца → закреплённая строка» и карта «номер столбца → приоритет». Оба поля инициализируются пустыми картами и обновляются при сохранении настроек клетки. Вспомогательный метод возвращает приоритет для заданного столбца, используя номер столбца плюс один как значение по умолчанию, если приоритет не задан явно.
+
+Метод сохранения настроек клетки был расширен двумя новыми параметрами: числовым приоритетом и признаком закрепления. Листинг~1 демонстрирует полную реализацию метода.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+fun setCellState(color: AgentColor, cost: Int, priority: Int, pinQueenAtCell: Boolean) {
+    selectedCellForColor?.let { (row, col) ->
+        columnPriorities = columnPriorities + (col to priority)
+        pinnedRowsByColumn = if (pinQueenAtCell) {
+            pinnedRowsByColumn + (col to row)
+        } else {
+            pinnedRowsByColumn - col
+        }
+        boardState = boardState.updateCellState(row, col, color, cost)
+        viewModelScope.launch {
+            val agentNumber = row * boardState.boardSize + col + 1
+            repository.saveCellState(agentNumber, row, col, color, cost, boardState.boardSize)
+        }
+    }
+    showColorSelectionDialog = false
+    selectedCellForColor = null
+}
+\end{minted}
+
+Метод вызывается при подтверждении диалога настройки клетки. Для столбца выбранной клетки обновляется запись приоритета. Если пользователь включил закрепление, в карту закреплений записывается пара «столбец --- строка» текущей клетки; если выключил --- запись для столбца удаляется. Локальное состояние доски обновляется по цвету и стоимости. Сохранение состояния в хранилище выполняется асинхронно. В конце метода диалог закрывается и сбрасывается выбор клетки.
+
+Метод построения порядка взаимодействия агентов является новым и отвечает за формирование упорядоченного списка агентов перед запуском перебора. Листинг~2 демонстрирует его полную реализацию.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+private fun interactionOrder(agents: List<Agent>): List<Agent> {
+    fun priority(agent: Agent) = priorityForColumn(agent.col)
+    val byPriority = compareBy<Agent>({ priority(it) }, { it.col })
+    val pinned = agents.filter { pinnedRowsByColumn.containsKey(it.col) }.sortedWith(byPriority)
+    val unpinned = agents.filterNot { pinnedRowsByColumn.containsKey(it.col) }.sortedWith(byPriority)
+    return pinned + unpinned
+}
+\end{minted}
+
+Метод принимает исходный список агентов и возвращает новый список в порядке, необходимом для рекурсивного перебора. Создаётся компаратор, сортирующий агентов сначала по приоритету столбца, затем по номеру столбца при равенстве приоритетов. Исходный список разделяется на две группы: агенты закреплённых столбцов и остальные. Обе группы сортируются компаратором, после чего конкатенируются: закреплённые идут первыми.
+
+Метод запуска поиска решений был изменён для передачи упорядоченного списка агентов и карты закреплений в алгоритм поиска. Листинг~3 демонстрирует его полную реализацию.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+fun startGame(boardSize: Int) {
+    gameJob?.cancel()
+    val size = boardSize.coerceIn(1, MAX_BOARD_SIZE)
+
+    val agents = List(size) { i ->
+        QueenPriorityManager.createQueen(
+            agentNumber = i + 1,
+            row = 0,
+            col = i,
+            prevQueen = null,
+            repository = repository
+        )
+    }
+
+    solutions = emptyList()
+    selectedSolution = null
+    showSolutionDialog = false
+    createdAgents = agents
+    _isPlaying.value = false
+    isGameStarted = true
+
+    viewModelScope.launch {
+        val (queenStatesMap, cellCostsMap) = loadBoardStates(size)
+        val orderedAgents = interactionOrder(agents)
+        boardState = boardState.copy(
+            queens = agents,
+            boardSize = size,
+            queenStates = queenStatesMap,
+            cellCosts = cellCostsMap
+        )
+
+        gameJob = viewModelScope.launch {
+            _isPlaying.value = true
+            withContext(Dispatchers.Default) {
+                val queenStates = boardState.queenStates.map { (pos, color) ->
+                    QueenState(pos.first, pos.second, color, boardState.cellCosts[pos] ?: 1)
+                }
+                game.start(
+                    agents = orderedAgents,
+                    queenStates = queenStates,
+                    fixedRowsByColumn = pinnedRowsByColumn,
+                    onAgentsCreated = { },
+                    onSolutionFound = { queens, totalCost ->
+                        solutions = solutions + listOf(Triple(queens, size, totalCost))
+                    },
+                    onBoardUpdate = { state ->
+                        boardState = state
+                        while (!_isPlaying.value) {
+                            delay(PAUSE_POLL_INTERVAL_MS)
+                        }
+                        delay(animationSpeedValue.delayMs)
+                    }
+                )
+            }
+            _isPlaying.value = false
+        }
+    }
+}
+\end{minted}
+
+Метод выполняет подготовительную работу перед запуском алгоритма: отменяет предыдущее задание, создаёт агентов по столбцам, очищает список решений, загружает состояния клеток из хранилища и получает упорядоченный список агентов. Наблюдаемое состояние доски обновляется загруженными картами. В отдельной корутине на вычислительном диспетчере формируется список состояний клеток и вызывается алгоритм поиска с упорядоченным списком агентов, картой закреплённых строк и колбэками для накопления решений и пошагового обновления доски.
+
+Метод алгоритма поиска был расширен параметром карты закреплённых строк и логикой фильтрации допустимых строк для каждого агента. Листинг~4 демонстрирует его полную реализацию.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]
+{kotlin}
+suspend fun start(
+    agents: List<Agent>,
+    queenStates: List<QueenState>,
+    fixedRowsByColumn: Map<Int, Int> = emptyMap(),
+    onAgentsCreated: suspend (List<Agent>) -> Unit = {},
+    onSolutionFound: (List<Agent>, Int) -> Unit,
+    onBoardUpdate: suspend (BoardState) -> Unit
+) {
+    val boardSize = agents.size
+    if (boardSize == 0) return
+
+    onAgentsCreated(agents)
+
+    val placed = ArrayList<Agent>()
+    val queenStatesMap = queenStates.associate { Pair(it.row, it.col) to it.color }
+    val cellCostsMap = queenStates.associate { Pair(it.row, it.col) to it.cost }
+
+    fun snapshotPlaced(): List<Agent> = placed.map { agent ->
+        QueenPriorityManager.createQueen(
+            agentNumber = agent.agentNumber,
+            row = agent.row,
+            col = agent.col,
+            prevQueen = null,
+            repository = agent.repository
+        )
+    }
+
+    suspend fun backtracking(currentIndex: Int) {
+        if (currentIndex == boardSize) {
+            val snap = snapshotPlaced()
+            val totalCost = snap.sumOf { cellCostsMap.getOrElse(Pair(it.row, it.col)) { 1 } }
+            onSolutionFound(snap, totalCost)
+            return
+        }
+
+        val current = agents[currentIndex]
+        current.prevQueen = placed.lastOrNull()
+
+        val statesForColumn = queenStates.filter { it.col == current.col }
+            .sortedByDescending { it.row }
+        val availableStates = fixedRowsByColumn[current.col]?.let { row ->
+            statesForColumn.filter { it.row == row }
+        } ?: statesForColumn
+
+        for (state in availableStates) {
+            current.row = state.row
+            placed.add(current)
+
+            val attackingQueen = current.checkUnderAttack(queenStatesMap)
+            val snapshot = snapshotPlaced()
+            val snapshotCurrent = snapshot.last()
+            val snapshotAttacker = if (attackingQueen != null) {
+                snapshot.firstOrNull { it.col == attackingQueen.col }
+            } else null
+
+            onBoardUpdate(
+                BoardState(
+                    queens = snapshot,
+                    queenStates = queenStatesMap,
+                    cellCosts = cellCostsMap,
+                    currentQueen = snapshotCurrent,
+                    attackingQueen = snapshotAttacker,
+                    boardSize = boardSize
+                )
+            )
+
+            if (attackingQueen == null) {
+                backtracking(currentIndex + 1)
+            }
+
+            placed.removeLast()
+        }
+
+        current.row = 0
+        current.prevQueen = null
+    }
+
+    backtracking(0)
+}
+\end{minted}
+
+Метод реализует полный перебор с возвратом над агентами в том порядке, в котором они переданы. Ключевым изменением по сравнению с предыдущим этапом является добавление карты закреплённых строк и логики фильтрации: для каждого агента из общего списка состояний отбираются состояния его столбца, отсортированные по убыванию строки. Если для столбца задана закреплённая строка, из отобранных состояний оставляются только те, у которых строка совпадает с закреплённой; иначе используется полный отобранный список. При достижении терминального условия вычисляется суммарная стоимость и вызывается обработчик найденного решения.
+
+\section{Изменения в пользовательском интерфейсе}
+
+Диалог настройки клетки был расширен двумя новыми элементами управления: полем ввода числового приоритета столбца и переключателем закрепления ферзя в данной строке. При открытии диалога поле приоритета инициализируется текущим значением для данного столбца, а переключатель отражает текущее состояние закрепления. После подтверждения оба значения передаются в модель представления и сохраняются. Визуальное расположение ферзей на доске при этом не изменяется: столбцы остаются на своих местах, меняется только логический порядок их обхода в алгоритме перебора и множество допустимых строк для закреплённых столбцов.

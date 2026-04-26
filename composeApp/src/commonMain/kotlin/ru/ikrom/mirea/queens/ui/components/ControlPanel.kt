@@ -1,0 +1,141 @@
+package ru.ikrom.mirea.queens.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ru.ikrom.mirea.queens.presentation.GameViewModel
+import ru.ikrom.mirea.queens.ui.enums.AnimationSpeed
+
+@Composable
+fun ControlPanel(
+    viewModel: GameViewModel,
+    modifier: Modifier = Modifier
+) {
+    var boardSizeInput by remember { mutableStateOf(GameViewModel.DEFAULT_BOARD_SIZE.toString()) }
+
+    LazyColumn(modifier = modifier) {
+        item {
+            Text("Размер доски:", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = boardSizeInput,
+                onValueChange = { input ->
+                    if (input.all { it.isDigit() } && input.length <= 2) boardSizeInput = input
+                },
+                label = { Text("N (1–${GameViewModel.MAX_BOARD_SIZE})") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+
+        item {
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // ↻ Start new game on environment
+                Button(
+                    onClick = {
+                        val size = boardSizeInput.toIntOrNull()
+                            ?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
+                            ?: GameViewModel.DEFAULT_BOARD_SIZE
+                        viewModel.startGame(boardSize = size)
+                    },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(text = "↻", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // ▶/⏸ Play / Pause local animation
+                Button(
+                    onClick = { viewModel.togglePlayPause() },
+                    modifier = Modifier.weight(1f),
+                    enabled = viewModel.isGameStarted,
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (viewModel.isPlaying) "⏸" else "▶",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Speed cycle
+                Button(
+                    onClick = {
+                        val speeds = AnimationSpeed.entries
+                        val next = (speeds.indexOf(viewModel.animationSpeedValue) + 1) % speeds.size
+                        viewModel.setAnimationSpeed(speeds[next])
+                    },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = when (viewModel.animationSpeedValue) {
+                            AnimationSpeed.SLOW   -> "🐢"
+                            AnimationSpeed.MEDIUM -> "🚶"
+                            AnimationSpeed.FAST   -> "🐇"
+                        },
+                        fontSize = 24.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Скорость: ${viewModel.animationSpeedValue.displayName}",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+
+            // 🔄 Full reset (stops agents, clears board)
+            Button(
+                onClick = {
+                    viewModel.reset()
+                    boardSizeInput = GameViewModel.DEFAULT_BOARD_SIZE.toString()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(8.dp),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(text = "🔄 Сброс", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Найдено решений: ${viewModel.solutions.size}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
