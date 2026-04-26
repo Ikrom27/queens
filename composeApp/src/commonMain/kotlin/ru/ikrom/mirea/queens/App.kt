@@ -25,8 +25,11 @@ import ru.ikrom.mirea.queens.ui.components.SolutionPanel
 
 @Composable
 @Preview
-fun App(repository: IRepository = RepositoryInMemory()) {
-    val viewModel = remember { GameViewModel(repository) }
+fun App(
+    repository: IRepository = RepositoryInMemory(),
+    viewModelOverride: GameViewModel? = null
+) {
+    val viewModel = viewModelOverride ?: remember { GameViewModel(repository) }
 
     SolutionDialog(viewModel = viewModel)
 

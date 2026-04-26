@@ -1,9 +1,20 @@
-# Docker Compose configuration for Queens project database
-# Uses PostgreSQL database on a rare port to avoid conflicts
-
-version: '3.8'
+# Docker Compose — Queens project (Phase 4: distributed multi-agent)
+#
+# Services:
+#   postgres     — PostgreSQL knowledge base (port 15432)
+#   environment  — EnvironmentService: Ktor HTTP + WebSocket (port 8080)
+#
+# Quick start:
+#   cd .. && ./gradlew :environment-service:shadowJar :queen-agent-service:shadowJar
+#   cd devtools && docker-compose up --build -d
+#   docker-compose logs -f environment
+#
+# Then run the UI:
+#   cd .. && ./gradlew :composeApp:run
 
 services:
+
+  # ─── PostgreSQL knowledge base ──────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
     container_name: queens-postgres
@@ -13,7 +24,6 @@ services:
       POSTGRES_USER: queens_user
       POSTGRES_PASSWORD: queens_password
     ports:
-      # Using port 15432 (rare port) to avoid conflicts with other projects
       - "15432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -23,6 +33,33 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ─── Environment service ────────────────────────────────────────────────
+  environment:
+    build:
+      context: ..                                   # project root (for COPY to access build/libs)
+      dockerfile: environment-service/Dockerfile
+    container_name: queens-environment
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      QUEENS_DB_URL: jdbc:postgresql://postgres:5432/queens_db
+      QUEENS_DB_USER: queens_user
+      QUEENS_DB_PASSWORD: queens_password
+      # Agents run as child JVM processes INSIDE this container, so they reach
+      # the Ktor server on localhost — not via the Docker service-name DNS entry.
+      QUEENS_ENV_CALLBACK_URL: http://localhost:8080
+      QUEEN_AGENT_JAR: /app/queen-agent.jar
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 volumes:
   postgres_data:

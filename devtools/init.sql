@@ -45,6 +45,29 @@ CREATE TRIGGER update_agent_states_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
+-- Phase 4: game run tracking tables (non-destructive additions)
+CREATE TABLE IF NOT EXISTS game_runs (
+    run_id VARCHAR(36) PRIMARY KEY,
+    game_id VARCHAR(36) NOT NULL,
+    board_size INTEGER NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'running',
+    total_solutions INTEGER NOT NULL DEFAULT 0,
+    started_at TIMESTAMP DEFAULT NOW(),
+    completed_at TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS game_solutions (
+    id SERIAL PRIMARY KEY,
+    run_id VARCHAR(36) REFERENCES game_runs(run_id) ON DELETE CASCADE,
+    solution_index INTEGER NOT NULL,
+    queens_positions JSONB NOT NULL,
+    total_cost INTEGER NOT NULL,
+    found_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_game_runs_game_id ON game_runs(game_id);
+CREATE INDEX IF NOT EXISTS idx_game_solutions_run_id ON game_solutions(run_id);
+
 -- Insert some default data for testing (8x8 board)
 INSERT INTO agent_states (agent_number, row_position, col_position, color, cost, board_size)
 SELECT 

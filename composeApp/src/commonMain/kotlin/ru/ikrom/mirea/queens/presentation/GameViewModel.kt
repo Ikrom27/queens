@@ -20,7 +20,7 @@ import ru.ikrom.mirea.queens.domain.RepositoryInMemory
 import ru.ikrom.mirea.queens.ui.enums.AnimationSpeed
 import ru.ikrom.mirea.queens.ui.states.BoardState
 
-class GameViewModel(
+open class GameViewModel(
     private val repository: IRepository = RepositoryInMemory()
 ) : ViewModel() {
 
@@ -52,10 +52,10 @@ class GameViewModel(
     var showColorSelectionDialog by mutableStateOf(false)
 
     var pinnedRowsByColumn by mutableStateOf(mapOf<Int, Int>())
-        private set
+        protected set
 
     var columnPriorities by mutableStateOf(mapOf<Int, Int>())
-        private set
+        protected set
 
     fun priorityForColumn(col: Int): Int =
         columnPriorities[col] ?: (col + 1)
@@ -81,7 +81,7 @@ class GameViewModel(
         showColorSelectionDialog = true
     }
 
-    fun setCellState(color: AgentColor, cost: Int, priority: Int, pinQueenAtCell: Boolean) {
+    open fun setCellState(color: AgentColor, cost: Int, priority: Int, pinQueenAtCell: Boolean) {
         selectedCellForColor?.let { (row, col) ->
             columnPriorities = columnPriorities + (col to priority)
             pinnedRowsByColumn = if (pinQueenAtCell) {
@@ -122,13 +122,13 @@ class GameViewModel(
         return Pair(queenStatesMap, cellCostsMap)
     }
 
-    private val _isPlaying = mutableStateOf(false)
+    protected val _isPlaying = mutableStateOf(false)
     val isPlaying: Boolean get() = _isPlaying.value
 
     var animationSpeedValue by mutableStateOf(AnimationSpeed.MEDIUM)
     var isGameStarted by mutableStateOf(false)
 
-    fun startGame(boardSize: Int) {
+    open fun startGame(boardSize: Int) {
         gameJob?.cancel()
         val size = boardSize.coerceIn(1, MAX_BOARD_SIZE)
 
@@ -187,7 +187,7 @@ class GameViewModel(
         }
     }
 
-    fun togglePlayPause() {
+    open fun togglePlayPause() {
         _isPlaying.value = !_isPlaying.value
     }
 
@@ -208,7 +208,7 @@ class GameViewModel(
         showSolutionDialog = false
     }
 
-    fun reset() {
+    open fun reset() {
         viewModelScope.launch {
             gameJob?.cancel()
             val defaultBoardSize = DEFAULT_BOARD_SIZE

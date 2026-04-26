@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -19,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,9 +57,11 @@ fun ControlPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // ↻ Start new game on environment
                 Button(
                     onClick = {
-                        val size = boardSizeInput.toIntOrNull()?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
+                        val size = boardSizeInput.toIntOrNull()
+                            ?.coerceIn(1, GameViewModel.MAX_BOARD_SIZE)
                             ?: GameViewModel.DEFAULT_BOARD_SIZE
                         viewModel.startGame(boardSize = size)
                     },
@@ -69,13 +69,10 @@ fun ControlPanel(
                     contentPadding = PaddingValues(0.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(
-                        text = "↻",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(text = "↻", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
 
+                // ▶/⏸ Play / Pause local animation
                 Button(
                     onClick = { viewModel.togglePlayPause() },
                     modifier = Modifier.weight(1f),
@@ -90,12 +87,12 @@ fun ControlPanel(
                     )
                 }
 
+                // Speed cycle
                 Button(
                     onClick = {
                         val speeds = AnimationSpeed.entries
-                        val currentIndex = speeds.indexOf(viewModel.animationSpeedValue)
-                        val nextIndex = (currentIndex + 1) % speeds.size
-                        viewModel.setAnimationSpeed(speeds[nextIndex])
+                        val next = (speeds.indexOf(viewModel.animationSpeedValue) + 1) % speeds.size
+                        viewModel.setAnimationSpeed(speeds[next])
                     },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(0.dp),
@@ -103,9 +100,9 @@ fun ControlPanel(
                 ) {
                     Text(
                         text = when (viewModel.animationSpeedValue) {
-                            AnimationSpeed.SLOW -> "🐢"
+                            AnimationSpeed.SLOW   -> "🐢"
                             AnimationSpeed.MEDIUM -> "🚶"
-                            AnimationSpeed.FAST -> "🐇"
+                            AnimationSpeed.FAST   -> "🐇"
                         },
                         fontSize = 24.sp
                     )
@@ -113,15 +110,14 @@ fun ControlPanel(
             }
 
             Spacer(Modifier.height(8.dp))
-
             Text(
                 text = "Скорость: ${viewModel.animationSpeedValue.displayName}",
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.fillMaxWidth()
             )
-
             Spacer(Modifier.height(8.dp))
 
+            // 🔄 Full reset (stops agents, clears board)
             Button(
                 onClick = {
                     viewModel.reset()
@@ -131,15 +127,10 @@ fun ControlPanel(
                 contentPadding = PaddingValues(8.dp),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text(
-                    text = "🔄 Сброс",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(text = "🔄 Сброс", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(Modifier.height(16.dp))
-
             Text(
                 text = "Найдено решений: ${viewModel.solutions.size}",
                 style = MaterialTheme.typography.bodyMedium,

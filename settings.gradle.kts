@@ -33,3 +33,8 @@ plugins {
 }
 
 include(":composeApp")
+include(":shared-domain")
+include(":shared-protocol")
+include(":data-access")
+include(":environment-service")
+include(":queen-agent-service")
