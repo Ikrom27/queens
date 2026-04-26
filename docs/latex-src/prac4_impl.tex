@@ -1,0 +1,838 @@
+\newpage
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Реализация}
+
+В данном разделе приводится подробный разбор ключевых классов и методов,
+реализующих распределённое выполнение и сетевое взаимодействие на четвёртом
+этапе.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Общий протокол: \texttt{MoveRecord} и \texttt{MoveBatch}}
+
+Центральным элементом протокола взаимодействия агентов с окружением стал класс
+\texttt{MoveRecord}, определённый в модуле \texttt{shared-protocol}.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+@Serializable
+data class MoveRecord(
+    val moveType: String,
+    val col: Int,
+    val row: Int,
+    val agentNumber: Int,
+    val placedQueens: List<QueenPositionDto>,
+    val attackingCol: Int? = null,
+    val solutionIndex: Int? = null,
+    val totalCost: Int? = null,
+    val moveIndex: Int = 0
+)
+
+@Serializable
+data class MoveBatch(
+    val agentId: String,
+    val runId: String,
+    val gameId: String,
+    val moves: List<MoveRecord>
+)
+\end{minted}
+
+Запись \texttt{MoveRecord} представляет один атомарный шаг алгоритма поиска.
+Поле \texttt{moveType} принимает одно из четырёх значений: \texttt{"try"} ---
+агент попробовал поставить ферзя в строку \texttt{row} столбца \texttt{col};
+\texttt{"backtrack"} --- ферзь убран, поле \texttt{placedQueens} содержит
+состояние доски \emph{без} этого ферзя; \texttt{"solution"} --- все $N$ ферзей
+размещены без конфликтов; \texttt{"done"} --- поиск полностью завершён.  Поле
+\texttt{attackingCol} устанавливается, если для данной строки обнаружен
+атакующий ферзь по ряду или диагонали.  Поле \texttt{placedQueens}
+самодостаточно: интерфейс способен воспроизвести состояние доски в любой момент,
+не имея иного контекста.
+
+Класс \texttt{MoveBatch} объединяет несколько записей в одну HTTP-транзакцию.
+Пачечная отправка снижает накладные расходы при сохранении причинно-следственного
+порядка: агент формирует пачку за один цикл перебора и отправляет её целиком
+перед тем, как передать ход следующему агенту.  Поля \texttt{runId} и
+\texttt{gameId} используются окружением для фильтрации устаревших сообщений.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Инициализация агента: \texttt{AgentInitConfig} и \texttt{ForwardMessage}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+@Serializable
+data class AgentInitConfig(
+    val agentId: String,
+    val agentNumber: Int,
+    val col: Int,
+    val boardSize: Int,
+    val gameId: String,
+    val runId: String,
+    val fixedRow: Int?,
+    val priority: Int,
+    val prevAgentUrl: String?,
+    val nextAgentUrl: String?,
+    val environmentUrl: String,
+    val animationDelayMs: Long,
+    val cellStates: List<CellStateDto>
+)
+
+@Serializable
+data class ForwardMessage(
+    val gameId: String,
+    val runId: String,
+    val messageId: String,
+    val placedQueens: List<QueenPositionDto>
+)
+\end{minted}
+
+Структура \texttt{AgentInitConfig} передаётся окружением агенту сразу после его
+запуска.  Она содержит всё необходимое агенту для участия в поиске: номер столбца,
+размер доски, идентификаторы игровой сессии, адреса соседних агентов и окружения,
+опциональную закреплённую строку и полную карту состояний клеток.  Благодаря
+этому агент является самодостаточным: он не обращается к базе данных и не требует
+иных конфигурационных источников.
+
+Структура \texttt{ForwardMessage} передаётся агентом~$i$ агенту~$i+1$ по
+цепочке.  HTTP-вызов выполняется синхронно: ответ возвращается только тогда,
+когда агент~$i+1$ и все последующие агенты исчерпали своё поддерево поиска.
+Таким образом, возврат ответа служит \emph{неявным сигналом отката}: агент~$i$
+продолжает перебор после получения ответа от агента~$i+1$.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Ядро агента: класс \texttt{AgentRuntime}}
+
+Класс \texttt{AgentRuntime} содержит всю логику поиска и сетевого взаимодействия
+отдельного агента.  Ниже приведена его структура с полями и сигнатурами методов.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+class AgentRuntime(private val config: AgentInitConfig) {
+
+    val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val active = AtomicBoolean(true)
+    private val currentRunId = config.runId
+    private val currentGameId = config.gameId
+    private val globalMoveIndex = AtomicInteger(0)
+
+    private val cellStatesMap: Map<String, CellStateDto>
+    private val httpClient: HttpClient
+    private val moveBuffer = mutableListOf<MoveRecord>()
+    private var solutionCount = 0
+
+    suspend fun processForward(msg: ForwardMessage)
+    suspend fun reportSearchCompleted()
+    fun startSearch()
+    fun stop()
+
+    private fun bufferMove(move: MoveRecord)
+    private suspend fun flushBuffer()
+    private fun findRowDiagonalAttack(newRow: Int, newCol: Int,
+                                      placed: List<QueenPositionDto>): Int?
+    private fun isColorConstraintValid(row: Int, col: Int,
+                                       placed: List<QueenPositionDto>): Boolean
+    private fun isValidContext(runId: String, gameId: String): Boolean
+    private fun reportEvent(event: AgentEventDto)
+}
+\end{minted}
+
+Поля \texttt{active} и \texttt{scope} обеспечивают управление жизненным циклом:
+вызов \texttt{stop()} устанавливает \texttt{active = false} и отменяет
+\texttt{scope}, останавливая все запущенные корутины.  Поле \texttt{moveBuffer}
+является локальным буфером ходов, накапливаемым между точками сброса.
+
+\subsubsection*{Метод \texttt{processForward}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+suspend fun processForward(msg: ForwardMessage) {
+    if (!isValidContext(msg.runId, msg.gameId)) {
+        println("[Agent ${config.agentId}] Ignoring stale forward (runId=${msg.runId})")
+        return
+    }
+
+    val col = config.col
+    val boardSize = config.boardSize
+    val availableRows = config.fixedRow?.let { listOf(it) } ?: (0 until boardSize).toList()
+
+    for (row in availableRows) {
+        if (!active.get() || !isValidContext(msg.runId, msg.gameId)) break
+
+        val myPos = QueenPositionDto(config.agentId, config.agentNumber, row, col)
+        val newPlaced = msg.placedQueens + myPos
+
+        val attackingCol = findRowDiagonalAttack(row, col, msg.placedQueens)
+        val colorValid = isColorConstraintValid(row, col, msg.placedQueens)
+        val isValid = attackingCol == null && colorValid
+
+        bufferMove(MoveRecord(
+            moveType = "try",
+            col = col, row = row, agentNumber = config.agentNumber,
+            placedQueens = newPlaced,
+            attackingCol = attackingCol
+        ))
+
+        if (isValid) {
+            if (config.nextAgentUrl == null) {
+                val cost = calculateTotalCost(newPlaced)
+                bufferMove(MoveRecord(
+                    moveType = "solution",
+                    col = col, row = row, agentNumber = config.agentNumber,
+                    placedQueens = newPlaced,
+                    solutionIndex = solutionCount++,
+                    totalCost = cost
+                ))
+                flushBuffer()
+            } else {
+                flushBuffer()
+                if (active.get() && isValidContext(msg.runId, msg.gameId)) {
+                    try {
+                        httpClient.post("${config.nextAgentUrl}/api/forward") {
+                            contentType(ContentType.Application.Json)
+                            setBody(ForwardMessage(
+                                gameId = currentGameId,
+                                runId = currentRunId,
+                                messageId = UUID.randomUUID().toString(),
+                                placedQueens = newPlaced
+                            ))
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (!active.get()) return
+                        println("[Agent ${config.agentId}] Forward error: ${e.message}")
+                    }
+                }
+            }
+        }
+
+        bufferMove(MoveRecord(
+            moveType = "backtrack",
+            col = col, row = row, agentNumber = config.agentNumber,
+            placedQueens = msg.placedQueens
+        ))
+
+        if (isValid && config.nextAgentUrl != null) {
+            flushBuffer()
+        }
+    }
+
+    flushBuffer()
+}
+\end{minted}
+
+Метод является главной точкой входа для каждой итерации поиска.  На входе он
+получает сообщение с уже размещёнными ферзями от предыдущего агента (или пустой
+список для первого агента).
+
+В начале метода выполняется проверка контекста: если поступившее сообщение
+содержит устаревшие идентификаторы сессии, метод возвращается немедленно.  Это
+защищает агент от обработки запросов предыдущего игрового сеанса.
+
+Затем определяется список допустимых строк: если для столбца задана закреплённая
+строка, рассматривается только она; иначе перебираются все строки.
+
+В основном цикле для каждой строки последовательно выполняется следующее.
+Вычисляется позиция текущего ферзя и формируется новый список расставленных
+ферзей.  Проверяется наличие конфликта по ряду или диагонали и выполнение
+цветового ограничения.  Независимо от результата попытка записывается в буфер
+как попытка размещения --- это позволяет интерфейсу воспроизвести каждый шаг
+алгоритма, в том числе неудачные попытки.
+
+Если позиция допустима и агент является последним в цепочке, фиксируется
+найденное решение и буфер сбрасывается немедленно.  Если агент не последний,
+буфер сбрасывается \emph{до} вызова следующего агента, а затем выполняется
+синхронный HTTP-запрос к следующему агенту.  Этот вызов блокирует выполнение
+до тех пор, пока все последующие агенты не исчерпают своё поддерево.
+
+После завершения итерации в буфер записывается ход отката с состоянием доски
+без текущего ферзя.  Если попытка была успешной, буфер снова сбрасывается,
+синхронизируя окружение с состоянием отката.  По завершении всего цикла
+выполняется финальный сброс буфера.
+
+\subsubsection*{Метод \texttt{flushBuffer}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+private suspend fun flushBuffer() {
+    if (moveBuffer.isEmpty()) return
+    val batch = MoveBatch(
+        agentId = config.agentId,
+        runId = currentRunId,
+        gameId = currentGameId,
+        moves = moveBuffer.toList()
+    )
+    moveBuffer.clear()
+    try {
+        httpClient.post("${config.environmentUrl}/api/env/moves") {
+            contentType(ContentType.Application.Json)
+            setBody(batch)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("[Agent ${config.agentId}] Failed to flush moves: ${e.message}")
+    }
+}
+\end{minted}
+
+Метод выполняет блокирующую отправку всего накопленного буфера в окружение.
+Он формирует объект пачки ходов с текущими идентификаторами сессии, после чего
+очищает буфер и выполняет HTTP-запрос к окружению.  Исполнение \emph{ожидает}
+ответа от сервера (синхронный вызов), что гарантирует: к моменту передачи хода
+следующему агенту его ходы уже зафиксированы в истории окружения.  Это
+обеспечивает причинно-следственный порядок событий в истории.
+
+\subsubsection*{Метод \texttt{startSearch}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+fun startSearch() {
+    scope.launch {
+        try {
+            processForward(ForwardMessage(currentGameId, currentRunId, "start", emptyList()))
+            reportSearchCompleted()
+        } catch (e: CancellationException) {
+            println("[Agent ${config.agentId}] Search cancelled.")
+        } catch (e: Exception) {
+            println("[Agent ${config.agentId}] Search error: ${e.message}")
+            reportEvent(AgentEventDto.AgentError(
+                config.agentId, currentRunId, currentGameId, e.message ?: "unknown"
+            ))
+        }
+    }
+}
+\end{minted}
+
+Метод запускает поиск в собственном \texttt{scope} агента через неблокирующий
+запуск корутины.  Это критически важно: HTTP-обработчик команды старта возвращает
+ответ немедленно, не ожидая завершения поиска.  Поиск выполняется в отменяемой
+корутине, поэтому вызов \texttt{stop()} корректно прерывает выполнение.  После
+полного исчерпания поиска отправляется событие завершения в окружение.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{HTTP-сервер агента: маршруты \texttt{AgentServer}}
+
+Класс \texttt{AgentServer} поднимает Ktor-сервер на выделенном порту и
+определяет маршруты для взаимодействия с окружением.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+private fun Routing.configureRoutes() {
+
+    get("/api/health") {
+        val runtime = runtimeRef.get()
+        val config = configRef.get()
+        call.respond(HealthResponse(
+            agentId = config?.agentId ?: "uninitialized",
+            status = if (runtime != null) "ready" else "waiting_init",
+            runId = config?.runId ?: ""
+        ))
+    }
+
+    post("/api/init") {
+        val initConfig = call.receive<AgentInitConfig>()
+        runtimeRef.get()?.stop()
+        val runtime = AgentRuntime(initConfig)
+        runtimeRef.set(runtime)
+        configRef.set(initConfig)
+        call.respond(HttpStatusCode.OK, mapOf("status" to "initialized"))
+    }
+
+    post("/api/start") {
+        val msg = call.receive<StartChainMessage>()
+        val runtime = runtimeRef.get()
+        val config = configRef.get()
+        if (runtime == null || config == null) {
+            call.respond(HttpStatusCode.BadRequest, ErrorResponse("Agent not initialized"))
+            return@post
+        }
+        if (msg.runId != config.runId || msg.gameId != config.gameId) {
+            call.respond(HttpStatusCode.Conflict, ErrorResponse("Stale start message"))
+            return@post
+        }
+        call.respond(HttpStatusCode.Accepted, mapOf("status" to "starting"))
+        runtime.startSearch()
+    }
+
+    post("/api/forward") {
+        val msg = call.receive<ForwardMessage>()
+        val runtime = runtimeRef.get()
+        val config = configRef.get()
+        if (runtime == null || config == null) {
+            call.respond(HttpStatusCode.ServiceUnavailable,
+                         ErrorResponse("Agent not initialized"))
+            return@post
+        }
+        if (msg.runId != config.runId || msg.gameId != config.gameId) {
+            call.respond(HttpStatusCode.OK, mapOf("status" to "ignored_stale"))
+            return@post
+        }
+        runtime.processForward(msg)
+        call.respond(HttpStatusCode.OK, mapOf("status" to "exhausted"))
+    }
+
+    post("/api/stop") {
+        val msg = call.receive<StopAgentMessage>()
+        runtimeRef.get()?.stop()
+        runtimeRef.set(null)
+        configRef.set(null)
+        call.respond(HttpStatusCode.OK, mapOf("status" to "stopped"))
+    }
+}
+\end{minted}
+
+Маршрут проверки готовности используется менеджером процессов для ожидания
+готовности агента после запуска: окружение опрашивает его с интервалом 500 мс
+до 30 раз.  Маршрут инициализации принимает конфигурацию и создаёт новый
+экземпляр логики поиска, останавливая предыдущий, если таковой существовал.
+Маршрут старта отвечает кодом \texttt{202 Accepted} до начала поиска, что
+предотвращает таймаут HTTP-клиента.  Маршрут передачи хода выполняет вызов
+метода поиска \emph{синхронно}: ответ возвращается лишь после полного исчерпания
+поддерева, что реализует неявный механизм отката в агентной цепочке.  При
+получении устаревшего сообщения оно молча игнорируется, чтобы агент предыдущей
+сессии не получил ошибку.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Запуск агентных процессов: метод \texttt{launchAgents}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+suspend fun launchAgents(agentIds: List<String>): Map<String, Int> {
+    stopAllAgents()
+
+    val result = mutableMapOf<String, Int>()
+    val javaHome = System.getProperty("java.home")
+    val javaExecutable = "$javaHome/bin/java"
+
+    agentIds.forEachIndexed { index, agentId ->
+        val port = BASE_AGENT_PORT + index
+
+        val command = buildLaunchCommand(javaExecutable, port)
+        val process = ProcessBuilder(command)
+            .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+            .redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start()
+
+        processes[agentId] = process
+        agentPorts[agentId] = port
+        result[agentId] = port
+        println("[ProcessManager] Launched agent $agentId on port $port " +
+                "(pid=${process.pid()}, cmd=${command.joinToString(" ")})")
+    }
+
+    for ((agentId, port) in result) {
+        waitForAgentHealthy("http://localhost:$port", agentId)
+    }
+
+    return result
+}
+\end{minted}
+
+Метод принимает список идентификаторов агентов и возвращает карту «идентификатор
+агента $\to$ порт».  Перед запуском он останавливает все ранее существующие
+процессы, что обеспечивает корректный перезапуск.
+
+Для каждого агента формируется уникальный порт начиная с базового значения (8190)
+с шагом 1.  Команда запуска формируется в зависимости от режима: в Docker
+используется путь к JAR-файлу агента из переменной окружения; в режиме разработки
+используется путь к классам текущего JVM-процесса.  Запуск осуществляется через
+\texttt{ProcessBuilder} со стандартными потоками, перенаправленными в родительский
+процесс для централизованного логирования.
+
+После запуска всех процессов выполняется последовательное ожидание готовности
+каждого агента: окружение опрашивает конечную точку проверки готовности с
+интервалом 500 мс.  Только после подтверждения готовности всех агентов метод
+возвращает результат.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Оркестрация жизненного цикла: метод \texttt{startGame}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+suspend fun startGame(boardSize: Int, animationDelayMs: Long): Pair<String, String> {
+    stopCurrentRun()
+
+    val gameId = UUID.randomUUID().toString()
+    val runId = UUID.randomUUID().toString()
+    currentGameId = gameId
+    currentRunId = runId
+    currentBoardSize = boardSize
+
+    repository.initializeBoardStates(boardSize)
+    val allStates = repository.getAllStates(boardSize)
+    val cellStates = allStates.map { (pos, colorCost) ->
+        CellStateDto(pos.first, pos.second, colorCost.first.name, colorCost.second)
+    }
+
+    val orderedCols = computeInteractionOrder(boardSize)
+    val agentIds = orderedCols.mapIndexed { idx, col ->
+        "agent-${runId.take(8)}-col$col-$idx"
+    }
+
+    aggregator.initRun(gameId, runId, boardSize, cellStates)
+
+    try { repository.saveGameRun(runId, gameId, boardSize) } catch (_: Exception) {}
+
+    isRunning.set(true)
+
+    val job = scope.launch {
+        try {
+            aggregator.processEvent(
+                AgentEventDto.AgentStarted("env", runId, gameId, -1, 8080)
+            )
+
+            val agentPortMap = processManager.launchAgents(agentIds)
+            val agentUrls = agentIds.map { id ->
+                "http://localhost:${agentPortMap[id]!!}"
+            }
+
+            agentIds.forEachIndexed { chainIndex, agentId ->
+                val col = orderedCols[chainIndex]
+                val agentUrl = agentUrls[chainIndex]
+                val prevUrl = if (chainIndex > 0) agentUrls[chainIndex - 1] else null
+                val nextUrl =
+                    if (chainIndex < agentIds.size - 1) agentUrls[chainIndex + 1] else null
+
+                processManager.initAgent(
+                    agentUrl,
+                    AgentInitConfig(
+                        agentId = agentId,
+                        agentNumber = chainIndex + 1,
+                        col = col,
+                        boardSize = boardSize,
+                        gameId = gameId,
+                        runId = runId,
+                        fixedRow = pinnedRowsByColumn[col],
+                        priority = columnPriorities[col] ?: (col + 1),
+                        prevAgentUrl = prevUrl,
+                        nextAgentUrl = nextUrl,
+                        environmentUrl = environmentBaseUrl,
+                        animationDelayMs = animationDelayMs,
+                        cellStates = cellStates
+                    )
+                )
+
+                aggregator.processEvent(
+                    AgentEventDto.AgentStarted(
+                        agentId, runId, gameId, col, agentPortMap[agentId]!!
+                    )
+                )
+            }
+
+            processManager.startChain(
+                agentUrls[0],
+                StartChainMessage(gameId = gameId, runId = runId)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("[Environment] Error starting game: ${e.message}")
+            isRunning.set(false)
+        }
+    }
+    searchJob.set(job)
+
+    return Pair(gameId, runId)
+}
+\end{minted}
+
+Метод является центральной точкой запуска нового поискового сеанса.  Он
+обеспечивает, что HTTP-обработчик вернёт ответ немедленно, не ожидая запуска
+$N$ JVM-процессов.
+
+В синхронной части метода выполняются быстрые операции: генерируются новые
+идентификаторы сессии, из базы данных загружаются конфигурации клеток,
+вычисляется порядок взаимодействия агентов, инициализируется агрегатор и
+сохраняется запись о новом запуске в БД.  После этого метод возвращает
+идентификаторы сессии.
+
+Вся тяжёлая работа выполняется в фоновой корутине: запуск $N$ дочерних
+JVM-процессов, ожидание их готовности, последовательная инициализация каждого
+агента с полной конфигурацией, включая адреса соседей и состояния клеток.
+После инициализации всех агентов первому в цепочке посылается команда начала
+поиска, запускающая рекурсивный перебор.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Агрегатор состояния: методы \texttt{processMoves} и \texttt{buildHistorySnapshot}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+suspend fun processMoves(batch: MoveBatch): Boolean {
+    if (batch.runId != currentRunId || batch.gameId != currentGameId) {
+        println("[Aggregator] Dropping stale move batch from ${batch.agentId} " +
+                "(runId=${batch.runId})")
+        return false
+    }
+    for (move in batch.moves) {
+        moveHistory.add(move)
+        if (move.moveType == "solution") {
+            solutions.add(
+                SolutionDto(move.placedQueens, currentBoardSize, move.totalCost ?: 0)
+            )
+        }
+        _uiEvents.emit(UiEventDto.MoveQueued(
+            gameId = currentGameId,
+            runId = currentRunId,
+            move = move,
+            totalMoves = moveHistory.size
+        ))
+    }
+    return true
+}
+\end{minted}
+
+Метод вызывается HTTP-обработчиком при получении пачки ходов от агента.  В
+начале выполняется проверка контекста: пачки с устаревшими идентификаторами
+игнорируются и не попадают в историю.  Для каждой записи из пачки выполняются
+три действия: запись добавляется в потокобезопасную коллекцию истории; если тип
+записи является решением, она также добавляется в список решений; каждая запись
+немедленно транслируется всем подключённым WebSocket-клиентам через разделяемый
+поток событий.
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+fun buildHistorySnapshot(): UiEventDto.HistorySnapshot = UiEventDto.HistorySnapshot(
+    gameId = currentGameId,
+    runId = currentRunId,
+    boardSize = currentBoardSize,
+    cellStates = cellStates,
+    moves = moveHistory.toList(),
+    solutions = solutions.toList(),
+    isSearchDone = isCompleted
+)
+\end{minted}
+
+Метод формирует снапшот полной истории для вновь подключившегося WebSocket-клиента.
+Снапшот содержит все ходы, накопленные с начала сеанса, список найденных решений,
+конфигурацию клеток и флаг завершения поиска.  Метод вызывается в обработчике
+WebSocket сразу после регистрации нового соединения: это гарантирует, что клиент,
+подключившийся в середине поиска, не пропустит ни одного уже записанного хода.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Сервер окружения: маршруты \texttt{EnvironmentServer}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+private fun Routing.configureRoutes() {
+
+    post("/api/command") {
+        val command = call.receive<UiCommand>()
+        handleCommand(call, command)
+    }
+
+    get("/api/snapshot") {
+        call.respond(lifecycleManager.getSnapshot())
+    }
+
+    post("/api/env/moves") {
+        val batch = call.receive<MoveBatch>()
+        aggregator.processMoves(batch)
+        call.respond(HttpStatusCode.OK, mapOf("status" to "ok"))
+    }
+
+    post("/api/env/event") {
+        val event = call.receive<AgentEventDto>()
+        aggregator.processEvent(event)
+        call.respond(HttpStatusCode.OK, mapOf("status" to "ok"))
+    }
+
+    webSocket("/ws/updates") {
+        val clientId = java.util.UUID.randomUUID().toString()
+        wsClients[clientId] = this
+        println("[Environment] WS client connected: $clientId " +
+                "(total=${wsClients.size})")
+
+        try {
+            val historySnapshot = aggregator.buildHistorySnapshot()
+            send(Frame.Text(json.encodeToString(
+                UiEventDto.serializer(), historySnapshot)))
+        } catch (_: Exception) {}
+
+        try {
+            for (frame in incoming) { /* drain; UI sends nothing */ }
+        } finally {
+            wsClients.remove(clientId)
+            println("[Environment] WS client disconnected: $clientId")
+        }
+    }
+
+    get("/api/health") {
+        call.respond(HealthDto(
+            status = "ok",
+            running = lifecycleManager.isSearchRunning(),
+            gameId = lifecycleManager.getCurrentGameId(),
+            runId = lifecycleManager.getCurrentRunId()
+        ))
+    }
+}
+\end{minted}
+
+Метод определяет полный REST и WebSocket API сервиса окружения.
+
+Маршрут команд управления принимает полиморфные команды от интерфейса
+(запуск, остановка, обновление конфигурации, сброс) и делегирует их во
+внутренний обработчик.  Маршрут получения ходов является основным каналом
+приёма данных от агентов и передаёт пачки в агрегатор.  Маршрут событий
+предназначен для жизненных событий агентов: завершение поиска, запуск, ошибки.
+
+WebSocket-маршрут при подключении нового клиента немедленно отправляет ему
+полный снапшот истории ходов текущего сеанса.  После этого соединение
+переводится в режим пассивного прослушивания: входящие от интерфейса кадры
+дренируются, так как интерфейс ничего не отправляет через WebSocket.  При
+разрыве соединения сессия удаляется из реестра.  Новые события из агрегатора
+транслируются всем зарегистрированным сессиям параллельно через отдельную
+корутину, запущенную при старте сервера.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Интерфейс при повторном подключении: метод \texttt{applyHistorySnapshot}}
+
+\begin{minted}[
+frame=lines,
+framesep=2mm,
+baselinestretch=1.2,
+fontsize=\footnotesize,
+linenos
+]{kotlin}
+private fun applyHistorySnapshot(snapshot: UiEventDto.HistorySnapshot) {
+    if (snapshot.boardSize <= 0) return
+
+    if (snapshot.gameId.isNotEmpty()) {
+        currentGameId = snapshot.gameId
+        currentRunId = snapshot.runId
+    }
+
+    val qStates = snapshot.cellStates.associate {
+        Pair(it.row, it.col) to AgentColor.valueOf(it.color)
+    }
+    val costs = snapshot.cellStates.associate { Pair(it.row, it.col) to it.cost }
+
+    val existingCount = moveHistory.size
+    if (snapshot.moves.size > existingCount) {
+        moveHistory.addAll(snapshot.moves.drop(existingCount))
+    }
+
+    playbackPosition = moveHistory.size
+
+    val repo = RepositoryInMemory()
+    val lastQueens: List<QueenPositionDto> =
+        moveHistory.lastOrNull()?.placedQueens ?: emptyList()
+    val agents = lastQueens.map { pos ->
+        QueenPriorityManager.createQueen(
+            pos.agentNumber, pos.row, pos.col, null, repo
+        )
+    }
+    boardState = BoardState(
+        queens = agents,
+        queenStates = qStates,
+        cellCosts = costs,
+        currentQueen = null,
+        attackingQueen = null,
+        boardSize = snapshot.boardSize
+    )
+
+    if (snapshot.solutions.isNotEmpty()) {
+        solutions = snapshot.solutions.map { sol ->
+            val sq = sol.queens.map { pos ->
+                QueenPriorityManager.createQueen(
+                    pos.agentNumber, pos.row, pos.col, null, repo
+                )
+            }
+            Triple(sq, sol.boardSize, sol.totalCost)
+        }
+        solutionCounter = solutions.size
+    }
+
+    isSearchDone = snapshot.isSearchDone
+    isGameStarted = moveHistory.isNotEmpty() || snapshot.isSearchDone
+
+    if (!snapshot.isSearchDone && isGameStarted) {
+        _isPlaying.value = true
+    }
+}
+\end{minted}
+
+Метод вызывается в модели представления интерфейса при получении снапшота через
+WebSocket-соединение.  Это происходит в двух случаях: при первоначальном
+подключении к работающему окружению и при повторном подключении после перезапуска
+приложения.
+
+Метод реализует принцип, при котором интерфейс сразу показывает \emph{текущее}
+состояние доски, а не воспроизводит всю историю с самого начала.
+
+Сначала выполняется проверка валидности снапшота: при нулевом размере доски
+метод завершается немедленно.  Затем обновляются идентификаторы текущей сессии
+и карты цветов и стоимостей клеток.
+
+Полученные ходы добавляются в локальный список методом слияния: добавляются
+только те записи, которых ещё нет.  Это позволяет корректно обрабатывать
+переподключение в середине активного поиска.
+
+Ключевая строка устанавливает позицию воспроизведения в конец истории.  Корутина
+анимации начинает работу с этой позиции, то есть продолжает воспроизведение с
+момента, где остановился поиск.  Состояние доски немедленно реконструируется из
+последней записи истории, что визуально мгновенно выводит актуальную позицию.
+Список решений восстанавливается из снапшота.
+
+В завершение: если поиск ещё продолжается, флаг воспроизведения устанавливается
+в активное состояние, и анимация автоматически продолжается для отображения
+новых входящих ходов.  Если поиск уже завершён, анимация остаётся на паузе и
+пользователь видит итоговое состояние доски.
