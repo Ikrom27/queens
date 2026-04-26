@@ -1,158 +1,83 @@
-This is a Kotlin Multiplatform project targeting Web, Desktop (JVM).
+# Queens — распределённая многоагентная система задачи N-ферзей
 
-### Build and Run Desktop (JVM) Application
+Kotlin Multiplatform-проект, реализующий задачу N-ферзей в виде распределённой системы: каждый ферзь — отдельный JVM-процесс, поиск выполняется в фоне, UI воспроизводит историю ходов в реальном времени.
 
-To build and run the development version of the desktop app, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
+## Демонстрация
 
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:run
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:run
-  ```
-
-### Build and Run Web Application
-
-To build and run the development version of the web app, use the run configuration from the run widget
-in your IDE's toolbar or run it directly from the terminal:
-
-- for the Wasm target (faster, modern browsers):
-    - on macOS/Linux
-      ```shell
-      ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
-      ```
-    - on Windows
-      ```shell
-      .\gradlew.bat :composeApp:wasmJsBrowserDevelopmentRun
-      ```
-- for the JS target (slower, supports older browsers):
-    - on macOS/Linux
-      ```shell
-      ./gradlew :composeApp:jsBrowserDevelopmentRun
-      ```
-    - on Windows
-      ```shell
-      .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
-      ```
+<video src="docs/Демонстрация.mp4" controls width="100%">
+  <a href="docs/Демонстрация.mp4">Скачать демонстрацию</a>
+</video>
 
 ---
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
-[Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/#compose-multiplatform),
-[Kotlin/Wasm](https://kotl.in/wasm/)…
+## Модули
 
-We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack
-channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
-If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+| Модуль | Назначение |
+|---|---|
+| `composeApp` | Десктопный UI (Compose Multiplatform JVM). Только отображение — никакой логики поиска. Подключается к `environment-service` по HTTP + WebSocket. |
+| `environment-service` | Backend-сервис (Ktor). Управляет жизненным циклом игры, запускает агентов как дочерние JVM-процессы, агрегирует историю ходов, транслирует события в UI через WebSocket. Хранит состояние в PostgreSQL. |
+| `queen-agent-service` | Агент-ферзь (Ktor). Один процесс = один столбец доски. Реализует поиск с возвратом, передаёт ход следующему агенту по цепочке. Отправляет историю ходов в окружение пачками. |
+| `shared-protocol` | Общие DTO и протокол: `MoveRecord`, `MoveBatch`, `AgentInitConfig`, `ForwardMessage`, `UiEventDto` и др. Используется всеми сервисами. |
+| `shared-domain` | Доменная модель: `Agent`, `Queen`, `AgentColor`, `QueenPriorityManager`, `RepositoryInMemory`. |
+| `data-access` | JDBC-доступ к PostgreSQL: сохранение состояний клеток, игровых запусков, решений. |
+| `devtools` | Docker Compose конфигурация: `environment-service` + `PostgreSQL`. |
 
-# Database Setup for Queens Project
+---
 
-This directory contains Docker configuration for running a PostgreSQL database for the Queens project.
+## Требования
 
-## Quick Start
+- Java 21+
+- Docker + Docker Compose (Colima на macOS)
+- Gradle (обёртка `./gradlew` включена)
 
-### Start the database
+---
+
+## Запуск
+
+### 1. Собрать JAR-файлы
+
+```bash
+./gradlew :environment-service:shadowJar :queen-agent-service:shadowJar
+```
+
+### 2. Поднять backend (окружение + БД)
+
 ```bash
 cd devtools
-docker-compose up -d
+docker-compose up -d --build
 ```
 
-### Stop the database
+Проверить готовность:
+
 ```bash
-docker-compose down
+curl http://localhost:8080/api/health
 ```
 
-### View logs
+### 3. Запустить UI
+
 ```bash
-docker-compose logs -f
+./gradlew :composeApp:run
 ```
 
-### Connect to the database
-```bash
-# Using psql (if installed)
-psql -h localhost -p 15432 -U queens_user -d queens_db
+UI автоматически подключится к `http://localhost:8080` и отобразит текущее состояние игры.
 
-# Using Docker
-docker-compose exec postgres psql -U queens_user -d queens_db
-```
+---
 
-## Database Configuration
+## Управление
 
-- **Database Name**: `queens_db`
-- **User**: `queens_user`
-- **Password**: `queens_password`
-- **Port**: `15432` (mapped from internal port 5432)
-- **Image**: `postgres:15-alpine`
+| Кнопка | Действие |
+|---|---|
+| ↻ | Запустить новую игру (задать размер доски) |
+| ▶ / ⏸ | Воспроизвести / поставить анимацию на паузу |
+| 🐢 / 🚶 / 🐇 | Переключить скорость анимации |
+| 🔄 | Сброс — остановить агентов, очистить доску |
 
-## Database Schema
+UI можно перезапустить в любой момент — он продолжит показывать текущее состояние с того места, где остановился.
 
-### agent_states table
-Stores the state of each agent (queen) including position, color, and cost.
+---
 
-Columns:
-- `id`: Primary key
-- `agent_number`: Agent identifier (1-N)
-- `row_position`: Row position on the board (0 to board_size-1)
-- `col_position`: Column position on the board (0 to board_size-1)
-- `color`: Color of the cell (RED, GREEN, BLUE)
-- `cost`: Cost of the cell position
-- `board_size`: Size of the board
-- `created_at`: Timestamp when record was created
-- `updated_at`: Timestamp when record was last updated
+## Конфигурация БД
 
-### solutions table
-Stores found solutions with their configurations and total costs.
-
-Columns:
-- `id`: Primary key
-- `board_size`: Size of the board
-- `total_cost`: Total cost of the solution
-- `solution_data`: JSONB data containing the solution configuration
-- `created_at`: Timestamp when solution was found
-
-## Default Data
-
-The database is initialized with default data for an 8x8 board:
-- Each cell has a color (RED, GREEN, or BLUE) based on position
-- Each cell has a cost based on its position (row + col + 1)
-- All 64 cells are pre-populated with agent states
-
-## Connection String
-
-For Kotlin/JDBC applications:
-```
-jdbc:postgresql://localhost:15432/queens_db
-```
-
-For other applications:
-```
-postgresql://queens_user:queens_password@localhost:15432/queens_db
-```
-
-## Troubleshooting
-
-### Database won't start
-```bash
-# Check logs
-docker-compose logs
-
-# Remove and recreate volumes (WARNING: deletes all data)
-docker-compose down -v
-docker-compose up -d
-```
-
-### Port already in use
-The database uses port 15432 to avoid conflicts. If this port is already in use, modify the port mapping in `docker-compose.yml`:
-```yaml
-ports:
-  - "YOUR_PORT:5432"
-```
-
-### Reset database
-```bash
-docker-compose down -v
-docker-compose up -d
-```
+- **URL**: `jdbc:postgresql://localhost:15432/queens_db`
+- **Пользователь**: `queens_user`
+- **Пароль**: `queens_password`
